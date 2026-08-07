@@ -1,0 +1,11 @@
+
+=== 2026-08-07T09:55:55.747994+00:00 ===
+Traceback (most recent call last):
+  File "E:\VibeCoding\fed-digest\fed_digest.py", line 609, in <module>
+    main()
+  File "E:\VibeCoding\fed-digest\fed_digest.py", line 602, in main
+    send_email(f"Fediverse Trending Digest - {date_str}", html_body)
+  File "E:\VibeCoding\fed-digest\fed_digest.py", line 537, in send_email
+    raise RuntimeError(
+RuntimeError: Missing GMAIL_ADDRESS or GMAIL_APP_PASSWORD - check DOTENV_PATH (.env) points at a valid .env file.
+

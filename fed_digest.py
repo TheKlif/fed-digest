@@ -61,7 +61,10 @@ LOCAL_TZ = ZoneInfo("America/New_York")
 # Config - edit these
 # -------------------------------
 
-DOTENV_PATH = ".env"
+# Resolved relative to this script's own folder, not the current working
+# directory - Task Scheduler doesn't set cwd to the script's folder unless
+# "Start in" is explicitly configured, so a plain ".env" could go missing.
+DOTENV_PATH = Path(__file__).parent / ".env"
 
 AT_LARGE_INSTANCES = [
     "mastodon.social",
@@ -88,11 +91,14 @@ DENYLIST = {
 SUBJECT_PREFIX = "[FED]"
 
 LOG_PATH = Path(__file__).parent / "fed_digest_tag_log.json"
-RECURRING_WINDOW_DAYS = 30
+RECURRING_WINDOW_DAYS = 365
 RECURRING_TOP_N = 10
 
 REQUEST_TIMEOUT = 15
-USER_AGENT = "fed-digest-script/1.0 (personal use)"
+ERROR_LOG_PATH = Path(__file__).parent / "fed_digest_error.log"
+# Built at runtime in main() from GMAIL_ADDRESS in .env, so a real
+# contact address never gets hardcoded into source that goes to GitHub.
+USER_AGENT = "fed-digest-script/1.0"
 
 # Language codes that should NOT get a "(lang: xx)" flag.
 NATIVE_LANGUAGES = {"en", None}
@@ -123,15 +129,19 @@ def log(msg):
 def pause_before_exit(seconds=AUTOCLOSE_SECONDS):
     if not is_interactive():
         return
-    print(f"\nDone. Press Enter to close now, or this window closes on its own in {seconds} seconds...")
+    print(f"\nDone. This window closes automatically in {seconds} seconds - press Enter to keep it open instead.")
     try:
         import msvcrt
         start = time.time()
+        keep_open = False
         while time.time() - start < seconds:
             if msvcrt.kbhit():
                 msvcrt.getch()
+                keep_open = True
                 break
             time.sleep(0.1)
+        if keep_open:
+            input("Window will stay open. Press Enter again to close.")
     except ImportError:
         # Not on Windows - fall back to a plain blocking prompt.
         try:
@@ -144,17 +154,32 @@ def pause_before_exit(seconds=AUTOCLOSE_SECONDS):
 # Trend fetching
 # -------------------------------
 
+def request_with_retry(url, params, retries=1, backoff_seconds=2):
+    """GET with one retry on timeout/connection failure. Returns the
+    response, or raises the last exception if all attempts fail."""
+    last_exc = None
+    for attempt in range(retries + 1):
+        try:
+            resp = requests.get(
+                url,
+                params=params,
+                headers={"User-Agent": USER_AGENT},
+                timeout=REQUEST_TIMEOUT,
+            )
+            resp.raise_for_status()
+            return resp
+        except requests.RequestException as e:
+            last_exc = e
+            if attempt < retries:
+                time.sleep(backoff_seconds)
+    raise last_exc
+
+
 def fetch_trending_tags(instance, limit=20):
     url = f"https://{instance}/api/v1/trends/tags"
     log(f"Fetching trending tags from {instance}...")
     try:
-        resp = requests.get(
-            url,
-            params={"limit": limit},
-            headers={"User-Agent": USER_AGENT},
-            timeout=REQUEST_TIMEOUT,
-        )
-        resp.raise_for_status()
+        resp = request_with_retry(url, {"limit": limit})
         return resp.json()
     except requests.RequestException as e:
         log(f"  [warn] failed: {e}")
@@ -241,13 +266,7 @@ def fetch_top_posts_for_tag(instance, hashtag, since_dt, before_dt, limit=3, poo
         "max_id": snowflake_id_for_utc(before_dt),
     }
     try:
-        resp = requests.get(
-            url,
-            params=params,
-            headers={"User-Agent": USER_AGENT},
-            timeout=REQUEST_TIMEOUT,
-        )
-        resp.raise_for_status()
+        resp = request_with_retry(url, params)
         posts = resp.json()
     except requests.RequestException as e:
         log(f"    [warn] failed: {e}")
@@ -296,14 +315,19 @@ def format_timestamp(created_at):
 def load_log():
     if LOG_PATH.exists():
         try:
-            return json.loads(LOG_PATH.read_text())
+            return json.loads(LOG_PATH.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             log(f"[warn] {LOG_PATH} unreadable, starting fresh")
     return {}
 
 
 def save_log(log_data):
-    LOG_PATH.write_text(json.dumps(log_data, indent=2))
+    """Atomic write: write to a temp file, then rename over the real
+    path. Rename is atomic on Windows, so a crash mid-write can't leave
+    a truncated/corrupt JSON log."""
+    tmp_path = LOG_PATH.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(log_data, indent=2), encoding="utf-8")
+    tmp_path.replace(LOG_PATH)
 
 
 def record_tags(log_data, tag_names):
@@ -358,6 +382,9 @@ S_FOOTER_CENTER = "font-size:12px;text-align:center;vertical-align:middle;"
 S_LINK = "color:#3a6ea5;text-decoration:none;"
 S_RECURRING = "background:#eee;border-radius:8px;padding:12px 16px;margin-top:28px;font-size:13px;color:#555;"
 S_AVATAR = "border-radius:50%;vertical-align:middle;"
+S_TOC = "font-size:13px;margin:6px 0 18px 0;"
+S_TOC_LABEL = "font-weight:bold;color:#444;"
+S_TOC_LINK = "color:#3a6ea5;text-decoration:none;"
 
 
 def post_card_html(post, home_instance, first=False):
@@ -415,7 +442,7 @@ def post_card_html(post, home_instance, first=False):
 </div>'''
 
 
-def tag_html(tag, instance_for_posts, home_instance, since_dt, before_dt):
+def tag_html(tag, instance_for_posts, home_instance, since_dt, before_dt, anchor_id):
     name = tag["name"]
     uses = tag.get("uses")
     uses_html = f' <span style="{S_META}">{uses} uses yesterday</span>' if uses is not None else ""
@@ -433,7 +460,7 @@ def tag_html(tag, instance_for_posts, home_instance, since_dt, before_dt):
     separator = f'<hr style="{S_SEPARATOR}">'
 
     return (
-        f'<div style="{S_TAGBOX}">'
+        f'<div id="{anchor_id}" style="{S_TAGBOX}">'
         f'<span style="{S_TAGNAME}">#{html.escape(name)}</span>{uses_html}'
         f'{separator}'
         f'{posts_html}'
@@ -443,13 +470,24 @@ def tag_html(tag, instance_for_posts, home_instance, since_dt, before_dt):
     )
 
 
-def group_html(title, tags, instance_for_posts, home_instance, since_dt, before_dt):
+def build_toc(label, tags, anchor_prefix):
+    if not tags:
+        return ""
+    links = " &middot; ".join(
+        f'<a href="#{anchor_prefix}-{i}" style="{S_TOC_LINK}">#{html.escape(t["name"])}</a>'
+        for i, t in enumerate(tags)
+    )
+    return f'<div style="{S_TOC}"><span style="{S_TOC_LABEL}">{html.escape(label)}:</span> {links}</div>'
+
+
+def group_html(title, tags, instance_for_posts, home_instance, since_dt, before_dt, anchor_prefix):
     included_names = [t["name"] for t in tags]
     if not tags:
         body = f'<div style="{S_EMPTY}">(no tags survived filtering today)</div>'
     else:
         body = "".join(
-            tag_html(t, instance_for_posts, home_instance, since_dt, before_dt) for t in tags
+            tag_html(t, instance_for_posts, home_instance, since_dt, before_dt, f"{anchor_prefix}-{i}")
+            for i, t in enumerate(tags)
         )
     return f'<div style="{S_H2}">{html.escape(title)}</div>{body}', included_names
 
@@ -457,11 +495,16 @@ def group_html(title, tags, instance_for_posts, home_instance, since_dt, before_
 def build_digest_html(at_large_tags, home_tags, recurring, since_dt, before_dt):
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
+    toc_html = (
+        build_toc("At-large", at_large_tags, "atlarge")
+        + build_toc(HOME_INSTANCE, home_tags, "home")
+    )
+
     at_large_section, at_large_names = group_html(
-        "Trending at-large", at_large_tags, AT_LARGE_INSTANCES[0], HOME_INSTANCE, since_dt, before_dt
+        "Trending at-large", at_large_tags, AT_LARGE_INSTANCES[0], HOME_INSTANCE, since_dt, before_dt, "atlarge"
     )
     home_section, home_names = group_html(
-        f"Trending on {HOME_INSTANCE}", home_tags, HOME_INSTANCE, HOME_INSTANCE, since_dt, before_dt
+        f"Trending on {HOME_INSTANCE}", home_tags, HOME_INSTANCE, HOME_INSTANCE, since_dt, before_dt, "home"
     )
 
     recurring_html = ""
@@ -475,6 +518,7 @@ def build_digest_html(at_large_tags, home_tags, recurring, since_dt, before_dt):
     doc = f"""<html><body style="{S_BODY}">
 <div style="{S_H1}">Fediverse Trending Digest</div>
 <div style="{S_SUBHEAD}">{date_str} &middot; use counts are for the last full UTC day</div>
+{toc_html}
 {at_large_section}
 {home_section}
 {recurring_html}
@@ -516,6 +560,12 @@ def send_email(subject, html_body):
 # -------------------------------
 
 def main():
+    global USER_AGENT
+    load_dotenv(DOTENV_PATH)
+    contact = os.getenv("GMAIL_ADDRESS")
+    if contact:
+        USER_AGENT = f"fed-digest-script/1.0 (contact: {contact})"
+
     log("=== fed_digest.py starting ===")
 
     log("\n--- At-large trends ---")
@@ -533,7 +583,14 @@ def main():
 
     log("\n--- Building digest ---")
     since_dt, before_dt = utc_day_bounds()
-    log(f"Post sample bounded to {since_dt.isoformat()} - {before_dt.isoformat()}")
+    since_local = since_dt.astimezone(LOCAL_TZ)
+    before_local = before_dt.astimezone(LOCAL_TZ)
+
+    def human(dt):
+        hour_12 = dt.strftime("%I:%M %p").lstrip("0") or dt.strftime("%I:%M %p")
+        return f"{dt.strftime('%b')} {dt.day}, {hour_12} {dt.tzname()}"
+
+    log(f"Post sample bounded to {human(since_local)} to {human(before_local)}")
     log_data = load_log()
     recurring = recurring_summary(log_data)
     html_body, included_names = build_digest_html(
@@ -554,6 +611,26 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
+        tb = traceback.format_exc()
         log("\n!!! ERROR !!!")
-        traceback.print_exc()
+        print(tb)
+
+        # Headless (Task Scheduler) runs have no visible console, so a
+        # failure here would otherwise vanish silently. Write it to a
+        # local log file and try to email a short failure notice.
+        try:
+            timestamp = datetime.now(timezone.utc).isoformat()
+            with open(ERROR_LOG_PATH, "a", encoding="utf-8") as f:
+                f.write(f"\n=== {timestamp} ===\n{tb}\n")
+        except Exception as log_err:
+            print(f"(also failed to write error log: {log_err})")
+
+        try:
+            send_email(
+                "Fediverse Trending Digest - FAILED",
+                f"<html><body><pre>{html.escape(tb)}</pre></body></html>",
+            )
+        except Exception as mail_err:
+            print(f"(also failed to send failure email: {mail_err})")
+
     pause_before_exit()
