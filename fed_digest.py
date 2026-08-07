@@ -1,0 +1,559 @@
+#!/usr/bin/env python3
+"""
+fed_digest.py
+
+Standalone daily digest of trending Mastodon hashtags.
+NOT connected to r2g - separate script, separate schedule, only reuses
+the same Gmail SMTP credentials pattern.
+
+What it does:
+  1. Polls the public /api/v1/trends/tags endpoint on a set of "at-large"
+     instances and on a home instance (beige.party), separately.
+  2. Filters out a denylist of recurring/generic tags.
+  3. For each surviving tag, pulls that tag's public timeline and picks
+     the top N posts by (favourites + reblogs).
+  4. Emails an HTML digest with subject prefix [FED], styled to loosely
+     resemble a Mastodon timeline (avatar, name, timestamp, body, stats).
+  5. Appends a "recurring tags" section at the bottom, built from a local
+     JSON log this script maintains across runs, so topics that show up
+     over and over are visible for you to manually add to the denylist.
+
+Use counts reported are for the last FULL UTC calendar day (history[1]
+in Mastodon's trends response), not the still-accumulating current day
+(history[0]). This makes the numbers stable regardless of what time the
+script happens to run.
+
+RUNNING IT:
+  - Double-click (or run from a terminal): prints progress as it goes,
+    and pauses at the end so you can read the output before the window
+    closes.
+  - Run via Task Scheduler ("Run whether user is logged on or not"):
+    runs silently, no window, no pause - it just sends the email and exits.
+
+Requires: requests, python-dotenv (both pip installable)
+Expects a .env file with GMAIL_ADDRESS and GMAIL_APP_PASSWORD - same
+keys r2g.py uses. Point DOTENV_PATH below at r2g's existing .env, or
+give this script its own.
+"""
+
+import os
+import re
+import sys
+import json
+import html
+import time
+import smtplib
+import ssl
+import traceback
+from email.mime.text import MIMEText
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import requests
+from dotenv import load_dotenv
+
+# Local timezone for displaying post timestamps. Uses the IANA database -
+# on Windows this needs the `tzdata` package: pip install tzdata
+LOCAL_TZ = ZoneInfo("America/New_York")
+
+# -------------------------------
+# Config - edit these
+# -------------------------------
+
+DOTENV_PATH = ".env"
+
+AT_LARGE_INSTANCES = [
+    "mastodon.social",
+    "hachyderm.io",
+    "fosstodon.org",
+    "mstdn.social",
+]
+
+HOME_INSTANCE = "beige.party"
+
+TAGS_PER_GROUP = 5
+POSTS_PER_TAG = 3
+
+DENYLIST = {
+    "caturday",
+    "throwbackthursday",
+    "tbt",
+    "wanderlustwednesday",
+    "selfiesunday",
+    "fediverse",
+    # musicmonday intentionally NOT included - kept on request
+}
+
+SUBJECT_PREFIX = "[FED]"
+
+LOG_PATH = Path(__file__).parent / "fed_digest_tag_log.json"
+RECURRING_WINDOW_DAYS = 30
+RECURRING_TOP_N = 10
+
+REQUEST_TIMEOUT = 15
+USER_AGENT = "fed-digest-script/1.0 (personal use)"
+
+# Language codes that should NOT get a "(lang: xx)" flag.
+NATIVE_LANGUAGES = {"en", None}
+
+# How many seconds to wait at the end of an interactive run before the
+# window auto-closes (ignored during a silent/Task Scheduler run).
+AUTOCLOSE_SECONDS = 5
+
+
+# -------------------------------
+# Console behavior: visible + logging when double-clicked,
+# silent when run headless via Task Scheduler.
+# -------------------------------
+
+def is_interactive():
+    try:
+        return sys.stdout.isatty()
+    except Exception:
+        return False
+
+
+def log(msg):
+    """Print progress - a no-op effectively when there's no console
+    attached (Task Scheduler headless run), harmless either way."""
+    print(msg, flush=True)
+
+
+def pause_before_exit(seconds=AUTOCLOSE_SECONDS):
+    if not is_interactive():
+        return
+    print(f"\nDone. Press Enter to close now, or this window closes on its own in {seconds} seconds...")
+    try:
+        import msvcrt
+        start = time.time()
+        while time.time() - start < seconds:
+            if msvcrt.kbhit():
+                msvcrt.getch()
+                break
+            time.sleep(0.1)
+    except ImportError:
+        # Not on Windows - fall back to a plain blocking prompt.
+        try:
+            input("Press Enter to close...")
+        except EOFError:
+            pass
+
+
+# -------------------------------
+# Trend fetching
+# -------------------------------
+
+def fetch_trending_tags(instance, limit=20):
+    url = f"https://{instance}/api/v1/trends/tags"
+    log(f"Fetching trending tags from {instance}...")
+    try:
+        resp = requests.get(
+            url,
+            params={"limit": limit},
+            headers={"User-Agent": USER_AGENT},
+            timeout=REQUEST_TIMEOUT,
+        )
+        resp.raise_for_status()
+        return resp.json()
+    except requests.RequestException as e:
+        log(f"  [warn] failed: {e}")
+        return []
+
+
+def apply_denylist(tags):
+    return [t for t in tags if t.get("name", "").lower() not in DENYLIST]
+
+
+def _yesterday_bucket(tag):
+    """The last FULL UTC day (index 1), not the still-accumulating
+    current day (index 0)."""
+    history = tag.get("history") or []
+    if len(history) > 1:
+        return history[1]
+    if history:
+        return history[0]
+    return {"uses": 0}
+
+
+def _yesterday_uses(tag):
+    try:
+        return int(_yesterday_bucket(tag).get("uses", 0))
+    except (ValueError, TypeError):
+        return 0
+
+
+def merge_at_large(instance_list, limit=20):
+    merged = {}
+    for instance in instance_list:
+        tags = fetch_trending_tags(instance, limit=limit)
+        for tag in tags:
+            name_key = tag.get("name", "").lower()
+            if not name_key:
+                continue
+            uses = _yesterday_uses(tag)
+            if name_key in merged:
+                merged[name_key]["uses"] += uses
+                merged[name_key]["sources"].append(instance)
+            else:
+                merged[name_key] = {
+                    "name": tag.get("name"),
+                    "uses": uses,
+                    "sources": [instance],
+                }
+    ranked = sorted(merged.values(), key=lambda t: t["uses"], reverse=True)
+    log(f"  merged {len(ranked)} unique tags across {len(instance_list)} instances")
+    return ranked
+
+
+# -------------------------------
+# Post sampling
+# -------------------------------
+
+def utc_day_bounds():
+    """Returns (start_of_yesterday, start_of_today) in UTC - the exact
+    window that history[1]'s use-count covers, so post sampling can be
+    bounded to match instead of drifting to "whatever's newest right now"."""
+    now = datetime.now(timezone.utc)
+    start_of_today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    start_of_yesterday = start_of_today - timedelta(days=1)
+    return start_of_yesterday, start_of_today
+
+
+def snowflake_id_for_utc(dt):
+    """Approximate a Mastodon status ID for a given UTC datetime, usable
+    as a min_id/max_id bound on timeline queries. Mastodon IDs encode a
+    millisecond timestamp in the high bits."""
+    ms = int(dt.timestamp() * 1000)
+    return str(ms << 16)
+
+
+def fetch_top_posts_for_tag(instance, hashtag, since_dt, before_dt, limit=3, pool_size=40):
+    """Pull candidate posts bounded to [since_dt, before_dt) - the same
+    UTC day the reported use-count covers - then rank by engagement.
+    Without this bound, "top posts" ends up meaning "whatever's most
+    recently posted," which hasn't had time to accumulate favs/boosts."""
+    url = f"https://{instance}/api/v1/timelines/tag/{hashtag}"
+    log(f"  fetching posts for #{hashtag}...")
+    params = {
+        "limit": pool_size,
+        "min_id": snowflake_id_for_utc(since_dt),
+        "max_id": snowflake_id_for_utc(before_dt),
+    }
+    try:
+        resp = requests.get(
+            url,
+            params=params,
+            headers={"User-Agent": USER_AGENT},
+            timeout=REQUEST_TIMEOUT,
+        )
+        resp.raise_for_status()
+        posts = resp.json()
+    except requests.RequestException as e:
+        log(f"    [warn] failed: {e}")
+        return []
+
+    def score(post):
+        return post.get("favourites_count", 0) + post.get("reblogs_count", 0)
+
+    return sorted(posts, key=score, reverse=True)[:limit]
+
+
+def clean_post_text(raw_html):
+    """Mastodon status content is HTML. Convert to readable plain text:
+    - </p> and <br> become real line breaks
+    - remaining tags stripped
+    - HTML entities (&#39; etc) decoded, not left as literal text
+    """
+    text = raw_html or ""
+    text = re.sub(r"</p\s*>", "\n\n", text)
+    text = re.sub(r"<br\s*/?>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html.unescape(text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def format_timestamp(created_at):
+    """Converts a post's UTC created_at into local (Muncie, IN) time."""
+    if not created_at:
+        return ""
+    try:
+        dt_utc = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+        dt_local = dt_utc.astimezone(LOCAL_TZ)
+        tz_abbr = dt_local.tzname()  # "EDT" or "EST", handled automatically
+        hour_12 = dt_local.strftime("%I:%M %p").lstrip("0") or dt_local.strftime("%I:%M %p")
+        return f"{dt_local.strftime('%b')} {dt_local.day}, {hour_12} {tz_abbr}"
+    except Exception:
+        return created_at
+
+
+# -------------------------------
+# Tag frequency log (recurring-tags footer)
+# -------------------------------
+
+def load_log():
+    if LOG_PATH.exists():
+        try:
+            return json.loads(LOG_PATH.read_text())
+        except json.JSONDecodeError:
+            log(f"[warn] {LOG_PATH} unreadable, starting fresh")
+    return {}
+
+
+def save_log(log_data):
+    LOG_PATH.write_text(json.dumps(log_data, indent=2))
+
+
+def record_tags(log_data, tag_names):
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    for name in tag_names:
+        key = name.lower()
+        log_data.setdefault(key, {"display": name, "dates": []})
+        if today not in log_data[key]["dates"]:
+            log_data[key]["dates"].append(today)
+    return log_data
+
+
+def recurring_summary(log_data, window_days=RECURRING_WINDOW_DAYS, top_n=RECURRING_TOP_N):
+    cutoff = datetime.now(timezone.utc).date()
+    counts = []
+    for entry in log_data.values():
+        recent = [
+            d for d in entry["dates"]
+            if (cutoff - datetime.strptime(d, "%Y-%m-%d").date()).days <= window_days
+        ]
+        if recent:
+            counts.append((entry["display"], len(recent)))
+    counts.sort(key=lambda c: c[1], reverse=True)
+    return counts[:top_n]
+
+
+# -------------------------------
+# HTML email assembly - all styles INLINE (Gmail strips <head><style>
+# in some rendering contexts, which is why backgrounds/widths went
+# missing before).
+# -------------------------------
+
+S_BODY = "font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a;max-width:680px;margin:0 auto;"
+S_H1 = "font-size:24px;font-weight:bold;margin:0 0 2px 0;"
+S_SUBHEAD = "color:#888;font-size:12px;margin-bottom:8px;"
+S_H2 = "font-size:17px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#222;border-bottom:3px solid #333;padding-bottom:6px;margin-top:40px;"
+S_TAGBOX = "border:1px solid #ccc;border-radius:8px;padding:12px 16px;margin:22px 0;background:#e6e6df;"
+S_TAGNAME = "font-weight:bold;font-size:15px;"
+S_META = "color:#888;font-size:12px;"
+S_TAGLINK = "font-size:12px;color:#666;margin-top:6px;text-align:right;"
+S_EMPTY = "color:#999;font-style:italic;font-size:13px;"
+S_SEPARATOR = "border:none;border-top:1px solid #ccc;margin:10px 0;"
+S_POSTCARD = "padding-top:8px;margin-top:0;"
+S_POSTCARD_FIRST = "padding-top:0;margin-top:0;"
+S_NAME = "font-weight:bold;font-size:13px;"
+S_HANDLE = "color:#888;font-size:12px;margin-left:4px;"
+S_TIME = "color:#999;font-size:11px;white-space:nowrap;"
+S_POSTBODY = "font-size:13px;line-height:1.4;margin:6px 0;max-width:65ch;overflow-wrap:break-word;white-space:normal;"
+S_LANG = "color:#999;font-style:italic;font-size:11px;"
+S_FOOTER_LEFT = "font-size:12px;color:#888;text-align:left;vertical-align:middle;"
+S_FOOTER_CENTER = "font-size:12px;text-align:center;vertical-align:middle;"
+S_LINK = "color:#3a6ea5;text-decoration:none;"
+S_RECURRING = "background:#eee;border-radius:8px;padding:12px 16px;margin-top:28px;font-size:13px;color:#555;"
+S_AVATAR = "border-radius:50%;vertical-align:middle;"
+
+
+def post_card_html(post, home_instance, first=False):
+    account = post.get("account", {}) or {}
+    display_name = html.escape(account.get("display_name") or account.get("username") or "unknown")
+    acct = html.escape(account.get("acct", "unknown"))
+    avatar_url = account.get("avatar", "")
+    timestamp = format_timestamp(post.get("created_at", ""))
+    favs = post.get("favourites_count", 0)
+    boosts = post.get("reblogs_count", 0)
+    lang = post.get("language")
+
+    lang_html = ""
+    if lang not in NATIVE_LANGUAGES:
+        lang_html = f'<div style="{S_LANG}">lang: {html.escape(lang)}</div>'
+
+    body_text = clean_post_text(post.get("content", ""))
+    if len(body_text) > 320:
+        body_text = body_text[:320].rstrip() + "..."
+    body_html = html.escape(body_text).replace("\n", "<br>")
+
+    post_url = post.get("url") or post.get("uri") or ""
+    interact_link = ""
+    if post_url:
+        interact_link = f"https://{home_instance}/authorize_interaction?uri={requests.utils.quote(post_url, safe='')}"
+
+    avatar_html = (
+        f'<img src="{html.escape(avatar_url)}" width="36" height="36" style="{S_AVATAR}" alt="">'
+        if avatar_url else ""
+    )
+
+    card_style = S_POSTCARD_FIRST if first else S_POSTCARD
+    interact_cell = (
+        f'<a href="{html.escape(interact_link)}" style="{S_LINK}">Open &amp; interact &#8599;</a>'
+        if interact_link else ""
+    )
+
+    return f'''<div style="{card_style}">
+<table role="presentation" width="100%" style="border-collapse:collapse;">
+<tr>
+<td style="width:44px;vertical-align:top;">{avatar_html}</td>
+<td style="vertical-align:top;"><span style="{S_NAME}">{display_name}</span><span style="{S_HANDLE}">@{acct}</span></td>
+<td style="text-align:right;vertical-align:top;"><span style="{S_TIME}">{timestamp}</span></td>
+</tr>
+</table>
+<div style="{S_POSTBODY}">{body_html}</div>
+{lang_html}
+<table role="presentation" width="100%" style="border-collapse:collapse;margin-top:4px;">
+<tr>
+<td style="{S_FOOTER_LEFT}">{favs} favs &middot; {boosts} boosts</td>
+<td style="{S_FOOTER_CENTER}">{interact_cell}</td>
+<td style="width:20%;"></td>
+</tr>
+</table>
+</div>'''
+
+
+def tag_html(tag, instance_for_posts, home_instance, since_dt, before_dt):
+    name = tag["name"]
+    uses = tag.get("uses")
+    uses_html = f' <span style="{S_META}">{uses} uses yesterday</span>' if uses is not None else ""
+    posts = fetch_top_posts_for_tag(
+        instance_for_posts, name, since_dt, before_dt, limit=POSTS_PER_TAG
+    )
+
+    if posts:
+        posts_html = "".join(
+            post_card_html(p, home_instance, first=(i == 0)) for i, p in enumerate(posts)
+        )
+    else:
+        posts_html = f'<div style="{S_EMPTY}">(no sample posts available)</div>'
+
+    separator = f'<hr style="{S_SEPARATOR}">'
+
+    return (
+        f'<div style="{S_TAGBOX}">'
+        f'<span style="{S_TAGNAME}">#{html.escape(name)}</span>{uses_html}'
+        f'{separator}'
+        f'{posts_html}'
+        f'{separator}'
+        f'<div style="{S_TAGLINK}"><a href="https://{instance_for_posts}/tags/{name}" style="{S_LINK}">full tag feed &rarr;</a></div>'
+        f'</div>'
+    )
+
+
+def group_html(title, tags, instance_for_posts, home_instance, since_dt, before_dt):
+    included_names = [t["name"] for t in tags]
+    if not tags:
+        body = f'<div style="{S_EMPTY}">(no tags survived filtering today)</div>'
+    else:
+        body = "".join(
+            tag_html(t, instance_for_posts, home_instance, since_dt, before_dt) for t in tags
+        )
+    return f'<div style="{S_H2}">{html.escape(title)}</div>{body}', included_names
+
+
+def build_digest_html(at_large_tags, home_tags, recurring, since_dt, before_dt):
+    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    at_large_section, at_large_names = group_html(
+        "Trending at-large", at_large_tags, AT_LARGE_INSTANCES[0], HOME_INSTANCE, since_dt, before_dt
+    )
+    home_section, home_names = group_html(
+        f"Trending on {HOME_INSTANCE}", home_tags, HOME_INSTANCE, HOME_INSTANCE, since_dt, before_dt
+    )
+
+    recurring_html = ""
+    if recurring:
+        items = "".join(f"<li>#{html.escape(n)} - appeared {c}x</li>" for n, c in recurring)
+        recurring_html = (
+            f'<div style="{S_RECURRING}"><strong>Recurring tags (last {RECURRING_WINDOW_DAYS} days):</strong> '
+            f'candidates for your denylist.<ul>{items}</ul></div>'
+        )
+
+    doc = f"""<html><body style="{S_BODY}">
+<div style="{S_H1}">Fediverse Trending Digest</div>
+<div style="{S_SUBHEAD}">{date_str} &middot; use counts are for the last full UTC day</div>
+{at_large_section}
+{home_section}
+{recurring_html}
+</body></html>"""
+
+    return doc, at_large_names + home_names
+
+
+# -------------------------------
+# Send
+# -------------------------------
+
+def send_email(subject, html_body):
+    load_dotenv(DOTENV_PATH)
+    gmail_address = os.getenv("GMAIL_ADDRESS")
+    gmail_app_password = os.getenv("GMAIL_APP_PASSWORD")
+
+    if not gmail_address or not gmail_app_password:
+        raise RuntimeError(
+            "Missing GMAIL_ADDRESS or GMAIL_APP_PASSWORD - check DOTENV_PATH "
+            f"({DOTENV_PATH}) points at a valid .env file."
+        )
+
+    msg = MIMEText(html_body, "html", "utf-8")
+    msg["Subject"] = f"{SUBJECT_PREFIX} {subject}"
+    msg["From"] = gmail_address
+    msg["To"] = gmail_address
+
+    log("Connecting to Gmail SMTP...")
+    context = ssl.create_default_context()
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=context) as server:
+        server.login(gmail_address, gmail_app_password)
+        server.sendmail(gmail_address, [gmail_address], msg.as_string())
+    log("Sent.")
+
+
+# -------------------------------
+# Main
+# -------------------------------
+
+def main():
+    log("=== fed_digest.py starting ===")
+
+    log("\n--- At-large trends ---")
+    at_large_ranked = merge_at_large(AT_LARGE_INSTANCES)
+    at_large_ranked = apply_denylist(at_large_ranked)[:TAGS_PER_GROUP]
+    log(f"Selected: {', '.join(t['name'] for t in at_large_ranked) or '(none)'}")
+
+    log(f"\n--- {HOME_INSTANCE} trends ---")
+    home_ranked = fetch_trending_tags(HOME_INSTANCE)
+    home_ranked = apply_denylist(home_ranked)
+    for tag in home_ranked:
+        tag["uses"] = _yesterday_uses(tag)
+    home_ranked = sorted(home_ranked, key=lambda t: t["uses"], reverse=True)[:TAGS_PER_GROUP]
+    log(f"Selected: {', '.join(t['name'] for t in home_ranked) or '(none)'}")
+
+    log("\n--- Building digest ---")
+    since_dt, before_dt = utc_day_bounds()
+    log(f"Post sample bounded to {since_dt.isoformat()} - {before_dt.isoformat()}")
+    log_data = load_log()
+    recurring = recurring_summary(log_data)
+    html_body, included_names = build_digest_html(
+        at_large_ranked, home_ranked, recurring, since_dt, before_dt
+    )
+
+    log_data = record_tags(log_data, included_names)
+    save_log(log_data)
+
+    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    log("\n--- Sending ---")
+    send_email(f"Fediverse Trending Digest - {date_str}", html_body)
+
+    log("\n=== Done ===")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        log("\n!!! ERROR !!!")
+        traceback.print_exc()
+    pause_before_exit()
