@@ -89,5 +89,41 @@
     "dates": [
       "2026-08-06"
     ]
+  },
+  "bandcampfriday": {
+    "display": "BandcampFriday",
+    "dates": [
+      "2026-08-08"
+    ]
+  },
+  "jukeboxfridaynight": {
+    "display": "JukeboxFridayNight",
+    "dates": [
+      "2026-08-08"
+    ]
+  },
+  "fensterfreitag": {
+    "display": "FensterFreitag",
+    "dates": [
+      "2026-08-08"
+    ]
+  },
+  "birds": {
+    "display": "birds",
+    "dates": [
+      "2026-08-08"
+    ]
+  },
+  "drivethruholidays": {
+    "display": "DriveThruHolidays",
+    "dates": [
+      "2026-08-08"
+    ]
+  },
+  "bandcamp": {
+    "display": "bandcamp",
+    "dates": [
+      "2026-08-08"
+    ]
   }
 }
