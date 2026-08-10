@@ -125,5 +125,41 @@
     "dates": [
       "2026-08-08"
     ]
+  },
+  "silentsunday": {
+    "display": "SilentSunday",
+    "dates": [
+      "2026-08-10"
+    ]
+  },
+  "foragersasongorpoem": {
+    "display": "ForagersASongOrPoem",
+    "dates": [
+      "2026-08-10"
+    ]
+  },
+  "fotovorschlag": {
+    "display": "FotoVorschlag",
+    "dates": [
+      "2026-08-10"
+    ]
+  },
+  "listeningclub": {
+    "display": "ListeningClub",
+    "dates": [
+      "2026-08-10"
+    ]
+  },
+  "fcsp": {
+    "display": "fcsp",
+    "dates": [
+      "2026-08-10"
+    ]
+  },
+  "hamas": {
+    "display": "Hamas",
+    "dates": [
+      "2026-08-10"
+    ]
   }
 }
