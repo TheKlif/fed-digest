@@ -165,13 +165,15 @@
   "earthquake": {
     "display": "earthquake",
     "dates": [
-      "2026-08-10"
+      "2026-08-10",
+      "2026-08-11"
     ]
   },
   "colombia": {
     "display": "colombia",
     "dates": [
-      "2026-08-10"
+      "2026-08-10",
+      "2026-08-11"
     ]
   },
   "sismo": {
@@ -184,6 +186,30 @@
     "display": "Photomonday",
     "dates": [
       "2026-08-10"
+    ]
+  },
+  "monsterdon": {
+    "display": "Monsterdon",
+    "dates": [
+      "2026-08-11"
+    ]
+  },
+  "bookloverstvshows": {
+    "display": "BookLoversTVShows",
+    "dates": [
+      "2026-08-11"
+    ]
+  },
+  "mastobada": {
+    "display": "mastobada",
+    "dates": [
+      "2026-08-11"
+    ]
+  },
+  "monochromemonday": {
+    "display": "monochromemonday",
+    "dates": [
+      "2026-08-11"
     ]
   }
 }
