@@ -340,6 +340,24 @@ def record_tags(log_data, tag_names):
     return log_data
 
 
+def prune_log(log_data, window_days=RECURRING_WINDOW_DAYS):
+    """Drop dates older than the retention window, and drop any tag key
+    left with no remaining dates. Without this, fed_digest_tag_log.json
+    grows forever - every one-off trending tag adds a permanent key
+    that nothing ever removes, even long after it's aged out of the
+    recurring summary."""
+    cutoff = datetime.now(timezone.utc).date()
+    pruned = {}
+    for key, entry in log_data.items():
+        recent_dates = [
+            d for d in entry["dates"]
+            if (cutoff - datetime.strptime(d, "%Y-%m-%d").date()).days <= window_days
+        ]
+        if recent_dates:
+            pruned[key] = {"display": entry["display"], "dates": recent_dates}
+    return pruned
+
+
 def recurring_summary(log_data, window_days=RECURRING_WINDOW_DAYS, top_n=RECURRING_TOP_N):
     cutoff = datetime.now(timezone.utc).date()
     counts = []
@@ -360,31 +378,42 @@ def recurring_summary(log_data, window_days=RECURRING_WINDOW_DAYS, top_n=RECURRI
 # missing before).
 # -------------------------------
 
-S_BODY = "font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a;max-width:680px;margin:0 auto;"
-S_H1 = "font-size:24px;font-weight:bold;margin:0 0 2px 0;"
-S_SUBHEAD = "color:#888;font-size:12px;margin-bottom:8px;"
-S_H2 = "font-size:17px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#222;border-bottom:3px solid #333;padding-bottom:6px;margin-top:40px;"
-S_TAGBOX = "border:1px solid #ccc;border-radius:8px;padding:12px 16px;margin:22px 0;background:#e6e6df;"
-S_TAGNAME = "font-weight:bold;font-size:15px;"
-S_META = "color:#888;font-size:12px;"
-S_TAGLINK = "font-size:12px;color:#666;margin-top:6px;text-align:right;"
-S_EMPTY = "color:#999;font-style:italic;font-size:13px;"
-S_SEPARATOR = "border:none;border-top:1px solid #ccc;margin:10px 0;"
+S_BODY = "font-family:'Atkinson Hyperlegible',-apple-system,Segoe UI,Helvetica,Arial,sans-serif;background:#123524;color:#F0EBE0;max-width:680px;margin:0 auto;padding:24px 16px;"
+S_H1 = "font-family:'Bricolage Grotesque',-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:24px;font-weight:bold;margin:0 0 2px 0;color:#F0EBE0;border-bottom:2px solid #FF8C42;padding-bottom:8px;"
+S_SUBHEAD = "color:#B8AFA0;font-size:12px;margin:8px 0;"
+S_H2 = "font-family:'Bricolage Grotesque',-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:17px;font-weight:bold;text-transform:uppercase;letter-spacing:0.06em;color:#F0EBE0;border-bottom:3px solid #FF8C42;padding-bottom:6px;margin-top:40px;"
+S_TAGBOX = "border:1px solid #2F5B3E;border-radius:8px;padding:12px 16px;margin:22px 0;background:#1A4A30;"
+S_TAGNAME = "font-family:'Bricolage Grotesque',-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-weight:bold;font-size:15px;color:#FF8C42;"
+S_META = "color:#B8AFA0;font-size:12px;"
+S_TAGLINK = "font-size:12px;color:#FF8C42;margin-top:6px;text-align:right;"
+S_EMPTY = "color:#8C8577;font-style:italic;font-size:13px;"
+S_SEPARATOR = "border:none;border-top:1px solid #2F5B3E;margin:10px 0;"
 S_POSTCARD = "padding-top:8px;margin-top:0;"
 S_POSTCARD_FIRST = "padding-top:0;margin-top:0;"
-S_NAME = "font-weight:bold;font-size:13px;"
-S_HANDLE = "color:#888;font-size:12px;margin-left:4px;"
-S_TIME = "color:#999;font-size:11px;white-space:nowrap;"
-S_POSTBODY = "font-size:13px;line-height:1.4;margin:6px 0;max-width:65ch;overflow-wrap:break-word;white-space:normal;"
-S_LANG = "color:#999;font-style:italic;font-size:11px;"
-S_FOOTER_LEFT = "font-size:12px;color:#888;text-align:left;vertical-align:middle;"
+S_NAME = "font-weight:bold;font-size:13px;color:#F0EBE0;"
+S_HANDLE = "color:#B8AFA0;font-size:12px;margin-left:4px;"
+S_TIME = "color:#8C8577;font-size:11px;white-space:nowrap;"
+S_POSTBODY = "font-size:13px;line-height:1.4;margin:6px 0;max-width:65ch;overflow-wrap:break-word;white-space:normal;color:#F0EBE0;"
+S_POSTIMG = "max-width:100%;border-radius:6px;margin:6px 0;display:block;"
+S_LANG = "color:#8C8577;font-style:italic;font-size:11px;"
+S_FOOTER_LEFT = "font-size:12px;color:#B8AFA0;text-align:left;vertical-align:middle;"
 S_FOOTER_CENTER = "font-size:12px;text-align:center;vertical-align:middle;"
-S_LINK = "color:#3a6ea5;text-decoration:none;"
-S_RECURRING = "background:#eee;border-radius:8px;padding:12px 16px;margin-top:28px;font-size:13px;color:#555;"
+S_LINK = "color:#FF8C42;text-decoration:none;"
+S_RECURRING = "background:#1A4A30;border:1px solid #2F5B3E;border-radius:8px;padding:12px 16px;margin-top:28px;font-size:13px;color:#B8AFA0;"
 S_AVATAR = "border-radius:50%;vertical-align:middle;"
-S_TOC = "font-size:13px;margin:6px 0 18px 0;"
-S_TOC_LABEL = "font-weight:bold;color:#444;"
-S_TOC_LINK = "color:#3a6ea5;text-decoration:none;"
+S_TOC = "font-size:13px;margin:6px 0 18px 0;color:#B8AFA0;"
+S_TOC_LABEL = "font-weight:bold;color:#F0EBE0;"
+S_TOC_LINK = "color:#FF8C42;text-decoration:none;"
+
+
+def first_image_url(post):
+    """Returns the preview URL of the post's first image/gifv attachment,
+    or None. Video/audio-only attachments are skipped - their preview_url
+    doesn't represent visual content worth showing here."""
+    for att in post.get("media_attachments", []) or []:
+        if att.get("type") in ("image", "gifv") and att.get("preview_url"):
+            return att["preview_url"]
+    return None
 
 
 def post_card_html(post, home_instance, first=False):
@@ -416,6 +445,18 @@ def post_card_html(post, home_instance, first=False):
         if avatar_url else ""
     )
 
+    # Image preview - first image (or gifv thumbnail, itself a static
+    # image) attached to the post, if any. Clickable through to the post,
+    # matching Category A's "image preview, clickable" spec.
+    img_url = first_image_url(post)
+    image_html = ""
+    if img_url:
+        img_tag = f'<img src="{html.escape(img_url)}" style="{S_POSTIMG}" alt="">'
+        image_html = (
+            f'<a href="{html.escape(interact_link)}" style="display:block;">{img_tag}</a>'
+            if interact_link else img_tag
+        )
+
     card_style = S_POSTCARD_FIRST if first else S_POSTCARD
     interact_cell = (
         f'<a href="{html.escape(interact_link)}" style="{S_LINK}">Open &amp; interact &#8599;</a>'
@@ -430,6 +471,7 @@ def post_card_html(post, home_instance, first=False):
 <td style="text-align:right;vertical-align:top;"><span style="{S_TIME}">{timestamp}</span></td>
 </tr>
 </table>
+{image_html}
 <div style="{S_POSTBODY}">{body_html}</div>
 {lang_html}
 <table role="presentation" width="100%" style="border-collapse:collapse;margin-top:4px;">
@@ -515,7 +557,7 @@ def build_digest_html(at_large_tags, home_tags, recurring, since_dt, before_dt):
             f'candidates for your denylist.<ul>{items}</ul></div>'
         )
 
-    doc = f"""<html><body style="{S_BODY}">
+    doc = f"""<html><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head><body style="{S_BODY}">
 <div style="{S_H1}">Fediverse Trending Digest</div>
 <div style="{S_SUBHEAD}">{date_str} &middot; use counts are for the last full UTC day</div>
 {toc_html}
@@ -598,6 +640,7 @@ def main():
     )
 
     log_data = record_tags(log_data, included_names)
+    log_data = prune_log(log_data)
     save_log(log_data)
 
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")

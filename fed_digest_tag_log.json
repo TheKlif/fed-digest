@@ -161,5 +161,29 @@
     "dates": [
       "2026-08-10"
     ]
+  },
+  "earthquake": {
+    "display": "earthquake",
+    "dates": [
+      "2026-08-10"
+    ]
+  },
+  "colombia": {
+    "display": "colombia",
+    "dates": [
+      "2026-08-10"
+    ]
+  },
+  "sismo": {
+    "display": "sismo",
+    "dates": [
+      "2026-08-10"
+    ]
+  },
+  "photomonday": {
+    "display": "Photomonday",
+    "dates": [
+      "2026-08-10"
+    ]
   }
 }
