@@ -11,7 +11,9 @@ What it does:
      instances and on a home instance (beige.party), separately.
   2. Filters out a denylist of recurring/generic tags.
   3. For each surviving tag, pulls that tag's public timeline and picks
-     the top N posts by (favourites + reblogs).
+     the top N posts by (favourites + reblogs). A tag is skipped
+     entirely - backfilled by the next-ranked candidate - if every one
+     of its sampled posts is in a non-native language.
   4. Emails an HTML digest with subject prefix [FED], styled to loosely
      resemble a Mastodon timeline (avatar, name, timestamp, body, stats).
   5. Appends a "recurring tags" section at the bottom, built from a local
@@ -278,6 +280,37 @@ def fetch_top_posts_for_tag(instance, hashtag, since_dt, before_dt, limit=3, poo
     return sorted(posts, key=score, reverse=True)[:limit]
 
 
+def all_posts_non_english(posts):
+    """True only when there's at least one sampled post and every post's
+    language falls outside NATIVE_LANGUAGES. A tag with zero sampled
+    posts is NOT considered here - that's the separate "no sample posts
+    available" case (fetch failure or an empty timeline window), which
+    stays included rather than being treated as a language skip."""
+    if not posts:
+        return False
+    return all(p.get("language") not in NATIVE_LANGUAGES for p in posts)
+
+
+def select_tags_with_posts(candidates, instance_for_posts, since_dt, before_dt, target_count):
+    """Walks ranked candidate tags in order, fetching each one's sample
+    posts up front (rather than at render time) so a tag that turns out
+    to be all-non-English can be skipped and backfilled by the
+    next-ranked candidate, instead of just being flagged after the fact.
+    Returns up to target_count (tag, posts) pairs, in rank order."""
+    selected = []
+    for tag in candidates:
+        if len(selected) >= target_count:
+            break
+        posts = fetch_top_posts_for_tag(
+            instance_for_posts, tag["name"], since_dt, before_dt, limit=POSTS_PER_TAG
+        )
+        if all_posts_non_english(posts):
+            log(f"  skipping #{tag['name']} (all sampled posts non-English)")
+            continue
+        selected.append((tag, posts))
+    return selected
+
+
 def clean_post_text(raw_html):
     """Mastodon status content is HTML. Convert to readable plain text:
     - </p> and <br> become real line breaks
@@ -484,13 +517,10 @@ def post_card_html(post, home_instance, first=False):
 </div>'''
 
 
-def tag_html(tag, instance_for_posts, home_instance, since_dt, before_dt, anchor_id):
+def tag_html(tag, posts, instance_for_posts, home_instance, anchor_id):
     name = tag["name"]
     uses = tag.get("uses")
     uses_html = f' <span style="{S_META}">{uses} uses yesterday</span>' if uses is not None else ""
-    posts = fetch_top_posts_for_tag(
-        instance_for_posts, name, since_dt, before_dt, limit=POSTS_PER_TAG
-    )
 
     if posts:
         posts_html = "".join(
@@ -522,31 +552,42 @@ def build_toc(label, tags, anchor_prefix):
     return f'<div style="{S_TOC}"><span style="{S_TOC_LABEL}">{html.escape(label)}:</span> {links}</div>'
 
 
-def group_html(title, tags, instance_for_posts, home_instance, since_dt, before_dt, anchor_prefix):
-    included_names = [t["name"] for t in tags]
-    if not tags:
+def render_group_section(title, selected, instance_for_posts, home_instance, anchor_prefix):
+    if not selected:
         body = f'<div style="{S_EMPTY}">(no tags survived filtering today)</div>'
     else:
         body = "".join(
-            tag_html(t, instance_for_posts, home_instance, since_dt, before_dt, f"{anchor_prefix}-{i}")
-            for i, t in enumerate(tags)
+            tag_html(tag, posts, instance_for_posts, home_instance, f"{anchor_prefix}-{i}")
+            for i, (tag, posts) in enumerate(selected)
         )
-    return f'<div style="{S_H2}">{html.escape(title)}</div>{body}', included_names
+    return f'<div style="{S_H2}">{html.escape(title)}</div>{body}'
 
 
-def build_digest_html(at_large_tags, home_tags, recurring, since_dt, before_dt):
+def build_digest_html(at_large_candidates, home_candidates, recurring, since_dt, before_dt):
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    toc_html = (
-        build_toc("At-large", at_large_tags, "atlarge")
-        + build_toc(HOME_INSTANCE, home_tags, "home")
+    at_large_selected = select_tags_with_posts(
+        at_large_candidates, AT_LARGE_INSTANCES[0], since_dt, before_dt, TAGS_PER_GROUP
     )
 
-    at_large_section, at_large_names = group_html(
-        "Trending at-large", at_large_tags, AT_LARGE_INSTANCES[0], HOME_INSTANCE, since_dt, before_dt, "atlarge"
+    at_large_names_lower = {t["name"].lower() for t, _ in at_large_selected}
+    home_candidates_deduped = [
+        t for t in home_candidates if t["name"].lower() not in at_large_names_lower
+    ]
+    home_selected = select_tags_with_posts(
+        home_candidates_deduped, HOME_INSTANCE, since_dt, before_dt, TAGS_PER_GROUP
     )
-    home_section, home_names = group_html(
-        f"Trending on {HOME_INSTANCE}", home_tags, HOME_INSTANCE, HOME_INSTANCE, since_dt, before_dt, "home"
+
+    toc_html = (
+        build_toc("At-large", [t for t, _ in at_large_selected], "atlarge")
+        + build_toc(HOME_INSTANCE, [t for t, _ in home_selected], "home")
+    )
+
+    at_large_section = render_group_section(
+        "Trending at-large", at_large_selected, AT_LARGE_INSTANCES[0], HOME_INSTANCE, "atlarge"
+    )
+    home_section = render_group_section(
+        f"Trending on {HOME_INSTANCE}", home_selected, HOME_INSTANCE, HOME_INSTANCE, "home"
     )
 
     recurring_html = ""
@@ -566,7 +607,8 @@ def build_digest_html(at_large_tags, home_tags, recurring, since_dt, before_dt):
 {recurring_html}
 </body></html>"""
 
-    return doc, at_large_names + home_names
+    included_names = [t["name"] for t, _ in at_large_selected] + [t["name"] for t, _ in home_selected]
+    return doc, included_names
 
 
 # -------------------------------
@@ -612,16 +654,16 @@ def main():
 
     log("\n--- At-large trends ---")
     at_large_ranked = merge_at_large(AT_LARGE_INSTANCES)
-    at_large_ranked = apply_denylist(at_large_ranked)[:TAGS_PER_GROUP]
-    log(f"Selected: {', '.join(t['name'] for t in at_large_ranked) or '(none)'}")
+    at_large_ranked = apply_denylist(at_large_ranked)
+    log(f"Candidates: {', '.join(t['name'] for t in at_large_ranked) or '(none)'}")
 
     log(f"\n--- {HOME_INSTANCE} trends ---")
     home_ranked = fetch_trending_tags(HOME_INSTANCE)
     home_ranked = apply_denylist(home_ranked)
     for tag in home_ranked:
         tag["uses"] = _yesterday_uses(tag)
-    home_ranked = sorted(home_ranked, key=lambda t: t["uses"], reverse=True)[:TAGS_PER_GROUP]
-    log(f"Selected: {', '.join(t['name'] for t in home_ranked) or '(none)'}")
+    home_ranked = sorted(home_ranked, key=lambda t: t["uses"], reverse=True)
+    log(f"Candidates: {', '.join(t['name'] for t in home_ranked) or '(none)'}")
 
     log("\n--- Building digest ---")
     since_dt, before_dt = utc_day_bounds()
