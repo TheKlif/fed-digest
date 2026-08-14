@@ -10,7 +10,8 @@
     "display": "millionradio",
     "dates": [
       "2026-08-06",
-      "2026-08-07"
+      "2026-08-07",
+      "2026-08-14"
     ]
   },
   "hiroshima": {
@@ -24,7 +25,8 @@
     "display": "DoorsDay",
     "dates": [
       "2026-08-06",
-      "2026-08-07"
+      "2026-08-07",
+      "2026-08-14"
     ]
   },
   "musiquinta": {
@@ -57,7 +59,8 @@
   "meermittwoch": {
     "display": "MeerMittwoch",
     "dates": [
-      "2026-08-06"
+      "2026-08-06",
+      "2026-08-13"
     ]
   },
   "gta6": {
@@ -69,13 +72,15 @@
   "makershour": {
     "display": "makershour",
     "dates": [
-      "2026-08-06"
+      "2026-08-06",
+      "2026-08-14"
     ]
   },
   "thursday": {
     "display": "thursday",
     "dates": [
-      "2026-08-06"
+      "2026-08-06",
+      "2026-08-14"
     ]
   },
   "globalwarming": {
@@ -233,7 +238,9 @@
   "eclipse": {
     "display": "Eclipse",
     "dates": [
-      "2026-08-12"
+      "2026-08-12",
+      "2026-08-13",
+      "2026-08-14"
     ]
   },
   "mondayactionmovie": {
@@ -282,6 +289,84 @@
     "display": "tongueouttuesday",
     "dates": [
       "2026-08-12"
+    ]
+  },
+  "mashupmoviesandbooks": {
+    "display": "MashUpMoviesAndBooks",
+    "dates": [
+      "2026-08-13"
+    ]
+  },
+  "solareclipse": {
+    "display": "solareclipse",
+    "dates": [
+      "2026-08-13"
+    ]
+  },
+  "eclipse2026": {
+    "display": "eclipse2026",
+    "dates": [
+      "2026-08-13"
+    ]
+  },
+  "solareclipse2026": {
+    "display": "solareclipse2026",
+    "dates": [
+      "2026-08-13"
+    ]
+  },
+  "sun": {
+    "display": "sun",
+    "dates": [
+      "2026-08-13"
+    ]
+  },
+  "seawednesday": {
+    "display": "seawednesday",
+    "dates": [
+      "2026-08-13"
+    ]
+  },
+  "sonnenfinsternis2026": {
+    "display": "sonnenfinsternis2026",
+    "dates": [
+      "2026-08-13"
+    ]
+  },
+  "worldelephantday": {
+    "display": "WorldElephantDay",
+    "dates": [
+      "2026-08-13"
+    ]
+  },
+  "gooeyfoodtvshows": {
+    "display": "GooeyFoodTVShows",
+    "dates": [
+      "2026-08-14"
+    ]
+  },
+  "thursdayfivelist": {
+    "display": "ThursdayFiveList",
+    "dates": [
+      "2026-08-14"
+    ]
+  },
+  "clacton": {
+    "display": "Clacton",
+    "dates": [
+      "2026-08-14"
+    ]
+  },
+  "startup": {
+    "display": "startup",
+    "dates": [
+      "2026-08-14"
+    ]
+  },
+  "shadowandlight": {
+    "display": "shadowandlight",
+    "dates": [
+      "2026-08-14"
     ]
   }
 }
