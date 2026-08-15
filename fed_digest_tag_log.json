@@ -104,13 +104,15 @@
   "jukeboxfridaynight": {
     "display": "JukeboxFridayNight",
     "dates": [
-      "2026-08-08"
+      "2026-08-08",
+      "2026-08-15"
     ]
   },
   "fensterfreitag": {
     "display": "FensterFreitag",
     "dates": [
-      "2026-08-08"
+      "2026-08-08",
+      "2026-08-15"
     ]
   },
   "birds": {
@@ -367,6 +369,54 @@
     "display": "shadowandlight",
     "dates": [
       "2026-08-14"
+    ]
+  },
+  "totp": {
+    "display": "totp",
+    "dates": [
+      "2026-08-15"
+    ]
+  },
+  "websitedownasong": {
+    "display": "WebSiteDownASong",
+    "dates": [
+      "2026-08-15"
+    ]
+  },
+  "servingpeople": {
+    "display": "servingpeople",
+    "dates": [
+      "2026-08-15"
+    ]
+  },
+  "windowfriday": {
+    "display": "WindowFriday",
+    "dates": [
+      "2026-08-15"
+    ]
+  },
+  "fursuitfriday": {
+    "display": "fursuitfriday",
+    "dates": [
+      "2026-08-15"
+    ]
+  },
+  "hurtgenwald": {
+    "display": "hurtgenwald",
+    "dates": [
+      "2026-08-15"
+    ]
+  },
+  "footpathfriday": {
+    "display": "footpathfriday",
+    "dates": [
+      "2026-08-15"
+    ]
+  },
+  "bikenite": {
+    "display": "bikenite",
+    "dates": [
+      "2026-08-15"
     ]
   }
 }
