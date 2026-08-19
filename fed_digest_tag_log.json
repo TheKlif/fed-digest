@@ -136,7 +136,9 @@
   "silentsunday": {
     "display": "SilentSunday",
     "dates": [
-      "2026-08-10"
+      "2026-08-10",
+      "2026-08-17",
+      "2026-08-18"
     ]
   },
   "foragersasongorpoem": {
@@ -154,7 +156,8 @@
   "listeningclub": {
     "display": "ListeningClub",
     "dates": [
-      "2026-08-10"
+      "2026-08-10",
+      "2026-08-17"
     ]
   },
   "fcsp": {
@@ -198,7 +201,9 @@
   "monsterdon": {
     "display": "Monsterdon",
     "dates": [
-      "2026-08-11"
+      "2026-08-11",
+      "2026-08-17",
+      "2026-08-18"
     ]
   },
   "bookloverstvshows": {
@@ -216,7 +221,8 @@
   "monochromemonday": {
     "display": "monochromemonday",
     "dates": [
-      "2026-08-11"
+      "2026-08-11",
+      "2026-08-18"
     ]
   },
   "mashuprocksongsandmovies": {
@@ -234,7 +240,8 @@
   "tunetuesday": {
     "display": "TuneTuesday",
     "dates": [
-      "2026-08-12"
+      "2026-08-12",
+      "2026-08-19"
     ]
   },
   "eclipse": {
@@ -266,13 +273,15 @@
   "texturetuesday": {
     "display": "TextureTuesday",
     "dates": [
-      "2026-08-12"
+      "2026-08-12",
+      "2026-08-19"
     ]
   },
   "thicktrunktuesday": {
     "display": "thicktrunktuesday",
     "dates": [
-      "2026-08-12"
+      "2026-08-12",
+      "2026-08-19"
     ]
   },
   "\u30ea\u30ab\u30a4\u30c9": {
@@ -417,6 +426,187 @@
     "display": "bikenite",
     "dates": [
       "2026-08-15"
+    ]
+  },
+  "catsofmastodon": {
+    "display": "CatsOfMastodon",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "relaxthecacksaplace": {
+    "display": "RelaxTheCacksAPlace",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "cats": {
+    "display": "Cats",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "kungfusat": {
+    "display": "KungFuSat",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "screenshotsaturday": {
+    "display": "ScreenshotSaturday",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "indonesia": {
+    "display": "indonesia",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "froscon21": {
+    "display": "froscon21",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "saturday": {
+    "display": "saturday",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "insektensamstag": {
+    "display": "insektensamstag",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "ahsoka": {
+    "display": "ahsoka",
+    "dates": [
+      "2026-08-16"
+    ]
+  },
+  "scifishoes": {
+    "display": "SciFiShoes",
+    "dates": [
+      "2026-08-17"
+    ]
+  },
+  "bluesky": {
+    "display": "Bluesky",
+    "dates": [
+      "2026-08-17"
+    ]
+  },
+  "stillersonntag": {
+    "display": "stillersonntag",
+    "dates": [
+      "2026-08-17"
+    ]
+  },
+  "sunday": {
+    "display": "sunday",
+    "dates": [
+      "2026-08-17"
+    ]
+  },
+  "myweekcounted": {
+    "display": "MyWeekCounted",
+    "dates": [
+      "2026-08-17"
+    ]
+  },
+  "disneyland": {
+    "display": "disneyland",
+    "dates": [
+      "2026-08-17"
+    ]
+  },
+  "monsterdondoublefeature": {
+    "display": "monsterdondoublefeature",
+    "dates": [
+      "2026-08-17"
+    ]
+  },
+  "starodyssey1979": {
+    "display": "starodyssey1979",
+    "dates": [
+      "2026-08-18"
+    ]
+  },
+  "homerepairmovies": {
+    "display": "HomeRepairMovies",
+    "dates": [
+      "2026-08-18"
+    ]
+  },
+  "ai": {
+    "display": "AI",
+    "dates": [
+      "2026-08-18"
+    ]
+  },
+  "github": {
+    "display": "github",
+    "dates": [
+      "2026-08-18"
+    ]
+  },
+  "haydenpanettiere": {
+    "display": "haydenpanettiere",
+    "dates": [
+      "2026-08-18",
+      "2026-08-19"
+    ]
+  },
+  "fotomontag": {
+    "display": "Fotomontag",
+    "dates": [
+      "2026-08-18"
+    ]
+  },
+  "heroes": {
+    "display": "heroes",
+    "dates": [
+      "2026-08-18"
+    ]
+  },
+  "punkatvcharacter": {
+    "display": "PunkATVCharacter",
+    "dates": [
+      "2026-08-19"
+    ]
+  },
+  "togsandclogs": {
+    "display": "togsandclogs",
+    "dates": [
+      "2026-08-19"
+    ]
+  },
+  "3scarywords": {
+    "display": "3scarywords",
+    "dates": [
+      "2026-08-19"
+    ]
+  },
+  "granada": {
+    "display": "granada",
+    "dates": [
+      "2026-08-19"
+    ]
+  },
+  "zztop": {
+    "display": "zztop",
+    "dates": [
+      "2026-08-19"
+    ]
+  },
+  "airpods": {
+    "display": "AirPods",
+    "dates": [
+      "2026-08-19"
     ]
   }
 }
