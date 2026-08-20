@@ -60,7 +60,8 @@
     "display": "MeerMittwoch",
     "dates": [
       "2026-08-06",
-      "2026-08-13"
+      "2026-08-13",
+      "2026-08-20"
     ]
   },
   "gta6": {
@@ -335,7 +336,8 @@
   "seawednesday": {
     "display": "seawednesday",
     "dates": [
-      "2026-08-13"
+      "2026-08-13",
+      "2026-08-20"
     ]
   },
   "sonnenfinsternis2026": {
@@ -607,6 +609,54 @@
     "display": "AirPods",
     "dates": [
       "2026-08-19"
+    ]
+  },
+  "newlywedsdisagreeasong": {
+    "display": "NewlywedsDisagreeASong",
+    "dates": [
+      "2026-08-20"
+    ]
+  },
+  "worldphotographyday": {
+    "display": "WorldPhotographyDay",
+    "dates": [
+      "2026-08-20"
+    ]
+  },
+  "whiskerswednesday": {
+    "display": "WhiskersWednesday",
+    "dates": [
+      "2026-08-20"
+    ]
+  },
+  "musicwomenwednesday": {
+    "display": "MusicWomenWednesday",
+    "dates": [
+      "2026-08-20"
+    ]
+  },
+  "angienixon": {
+    "display": "AngieNixon",
+    "dates": [
+      "2026-08-20"
+    ]
+  },
+  "moderna": {
+    "display": "Moderna",
+    "dates": [
+      "2026-08-20"
+    ]
+  },
+  "merck": {
+    "display": "merck",
+    "dates": [
+      "2026-08-20"
+    ]
+  },
+  "kubernetes": {
+    "display": "kubernetes",
+    "dates": [
+      "2026-08-20"
     ]
   }
 }
