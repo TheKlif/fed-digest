@@ -50,6 +50,7 @@ import traceback
 from email.mime.text import MIMEText
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import requests
@@ -79,6 +80,10 @@ HOME_INSTANCE = "beige.party"
 
 TAGS_PER_GROUP = 5
 POSTS_PER_TAG = 3
+STATUSES_PER_GROUP = 5
+LINKS_PER_GROUP = 5
+
+INCLUDE_LEGACY_TAG_SECTIONS = False  # detailed tag+sample-posts sections - flip True to bring back
 
 DENYLIST = {
     "caturday",
@@ -188,6 +193,49 @@ def fetch_trending_tags(instance, limit=20):
         return []
 
 
+def fetch_trending_statuses(instance, limit=20):
+    url = f"https://{instance}/api/v1/trends/statuses"
+    log(f"Fetching trending statuses from {instance}...")
+    try:
+        resp = request_with_retry(url, {"limit": limit})
+        return resp.json()
+    except requests.RequestException as e:
+        log(f"  [warn] failed: {e}")
+        return []
+
+
+def fetch_link_timeline(instance, url, limit=10):
+    """Requires Mastodon 4.3+ (GET /api/v1/timelines/link). Returns [] on
+    any failure - including a 404 from an older instance - so a link
+    still renders with no attributed posters rather than failing."""
+    api_url = f"https://{instance}/api/v1/timelines/link"
+    try:
+        resp = request_with_retry(api_url, {"url": url, "limit": limit})
+        return resp.json()
+    except requests.RequestException as e:
+        log(f"    [warn] link timeline fetch failed for {url}: {e}")
+        return []
+
+
+def top_linkers_for(link, instance, limit=3):
+    statuses = fetch_link_timeline(instance, link.get("url", ""))
+    return sorted(
+        statuses,
+        key=lambda s: s.get("favourites_count", 0) + s.get("reblogs_count", 0),
+        reverse=True,
+    )[:limit]
+
+def fetch_trending_links(instance, limit=20):
+    url = f"https://{instance}/api/v1/trends/links"
+    log(f"Fetching trending links from {instance}...")
+    try:
+        resp = request_with_retry(url, {"limit": limit})
+        return resp.json()
+    except requests.RequestException as e:
+        log(f"  [warn] failed: {e}")
+        return []
+
+
 def apply_denylist(tags):
     return [t for t in tags if t.get("name", "").lower() not in DENYLIST]
 
@@ -211,26 +259,98 @@ def _yesterday_uses(tag):
 
 
 def merge_at_large(instance_list, limit=20):
+    """Returns (merged_ranked, per_instance_ranked). merged_ranked pools
+    all instances into one ranked list (the "Trending at-large" section).
+    per_instance_ranked maps each instance to its own denylist-filtered
+    top TAGS_PER_GROUP tags - name-only, for the TOC breakout. Each merged
+    tag also keeps a by_instance usage breakdown so the hashtag footer can
+    link "Overall" tags back to whichever instance actually drove them."""
     merged = {}
+    per_instance_ranked = {}
     for instance in instance_list:
-        tags = fetch_trending_tags(instance, limit=limit)
+        tags = apply_denylist(fetch_trending_tags(instance, limit=limit))
+        for tag in tags:
+            tag["uses"] = _yesterday_uses(tag)
+        per_instance_ranked[instance] = sorted(
+            tags, key=lambda t: t["uses"], reverse=True
+        )[:TAGS_PER_GROUP]
+
         for tag in tags:
             name_key = tag.get("name", "").lower()
             if not name_key:
                 continue
-            uses = _yesterday_uses(tag)
             if name_key in merged:
-                merged[name_key]["uses"] += uses
-                merged[name_key]["sources"].append(instance)
+                merged[name_key]["uses"] += tag["uses"]
+                merged[name_key]["by_instance"][instance] = tag["uses"]
             else:
                 merged[name_key] = {
                     "name": tag.get("name"),
-                    "uses": uses,
-                    "sources": [instance],
+                    "uses": tag["uses"],
+                    "by_instance": {instance: tag["uses"]},
                 }
     ranked = sorted(merged.values(), key=lambda t: t["uses"], reverse=True)
     log(f"  merged {len(ranked)} unique tags across {len(instance_list)} instances")
-    return ranked
+    return ranked, per_instance_ranked
+
+
+# -------------------------------
+# Trending statuses & links (at-large merge + home)
+# -------------------------------
+
+def merge_at_large_statuses(instance_list, limit=20):
+    """Pools trending statuses across instances, dedup'd by URI, ranked
+    by favs+boosts. No use-count history on Status objects (unlike tags
+    and links), so engagement score is the only ranking signal."""
+    pool = {}
+    for instance in instance_list:
+        for s in fetch_trending_statuses(instance, limit=limit):
+            key = s.get("uri") or s.get("url") or s.get("id")
+            if not key:
+                continue
+            score = s.get("favourites_count", 0) + s.get("reblogs_count", 0)
+            if key not in pool or score > pool[key][0]:
+                pool[key] = (score, s)
+    ranked = sorted(pool.values(), key=lambda p: p[0], reverse=True)
+    return [s for _, s in ranked[:STATUSES_PER_GROUP]]
+
+
+def merge_at_large_links(instance_list, limit=20):
+    """Same pooling approach as merge_at_large for tags - links carry a
+    "history" field with the same day/uses shape, so reuse _yesterday_uses.
+    Also tracks by_instance so a linked article can be queried against
+    whichever instance actually drove its trending status."""
+    merged = {}
+    for instance in instance_list:
+        for link in fetch_trending_links(instance, limit=limit):
+            key = link.get("url")
+            if not key:
+                continue
+            uses = _yesterday_uses(link)
+            if key in merged:
+                merged[key]["uses"] += uses
+                merged[key]["by_instance"][instance] = merged[key]["by_instance"].get(instance, 0) + uses
+            else:
+                entry = dict(link)
+                entry["uses"] = uses
+                entry["by_instance"] = {instance: uses}
+                merged[key] = entry
+    ranked = sorted(merged.values(), key=lambda l: l["uses"], reverse=True)
+    return ranked[:LINKS_PER_GROUP]
+
+
+def rank_statuses(statuses, limit):
+    return sorted(
+        statuses,
+        key=lambda s: s.get("favourites_count", 0) + s.get("reblogs_count", 0),
+        reverse=True,
+    )[:limit]
+
+
+def is_local_status(status):
+    """Mastodon's own convention: "acct" is bare (no "@domain") for local
+    accounts, "user@domain" for remote ones - reliable when queried
+    directly against the home instance's own trends endpoint."""
+    return "@" not in (status.get("account") or {}).get("acct", "")
 
 
 # -------------------------------
@@ -421,6 +541,8 @@ S_META = "color:#B8AFA0;font-size:12px;"
 S_TAGLINK = "font-size:12px;color:#FF8C42;margin-top:6px;text-align:right;"
 S_EMPTY = "color:#8C8577;font-style:italic;font-size:13px;"
 S_SEPARATOR = "border:none;border-top:1px solid #2F5B3E;margin:10px 0;"
+S_POST_SEPARATOR = "border:none;border-top:1px dashed #3E6B4E;margin:10px 0 0 0;"
+S_MIXED_SEPARATOR = "border:none;border-top:2px solid #FF8C42;margin:16px 0;"
 S_POSTCARD = "padding-top:8px;margin-top:0;"
 S_POSTCARD_FIRST = "padding-top:0;margin-top:0;"
 S_NAME = "font-weight:bold;font-size:13px;color:#F0EBE0;"
@@ -437,6 +559,8 @@ S_AVATAR = "border-radius:50%;vertical-align:middle;"
 S_TOC = "font-size:13px;margin:6px 0 18px 0;color:#B8AFA0;"
 S_TOC_LABEL = "font-weight:bold;color:#F0EBE0;"
 S_TOC_LINK = "color:#FF8C42;text-decoration:none;"
+S_LINKPROVIDER = "color:#8C8577;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;"
+S_LINKTITLE = "font-weight:bold;font-size:14px;color:#FF8C42;text-decoration:none;display:block;margin:2px 0 4px 0;"
 
 
 def first_image_url(post):
@@ -449,7 +573,7 @@ def first_image_url(post):
     return None
 
 
-def post_card_html(post, home_instance, first=False):
+def post_card_html(post, home_instance, first=False, show_image=True):
     account = post.get("account", {}) or {}
     display_name = html.escape(account.get("display_name") or account.get("username") or "unknown")
     acct = html.escape(account.get("acct", "unknown"))
@@ -481,7 +605,7 @@ def post_card_html(post, home_instance, first=False):
     # Image preview - first image (or gifv thumbnail, itself a static
     # image) attached to the post, if any. Clickable through to the post,
     # matching Category A's "image preview, clickable" spec.
-    img_url = first_image_url(post)
+    img_url = first_image_url(post) if show_image else None
     image_html = ""
     if img_url:
         img_tag = f'<img src="{html.escape(img_url)}" style="{S_POSTIMG}" alt="">'
@@ -517,15 +641,141 @@ def post_card_html(post, home_instance, first=False):
 </div>'''
 
 
+def link_card_html(link, home_instance, linkers, first=False):
+    url = link.get("url", "")
+    title = html.escape(link.get("title") or url)
+    provider = link.get("provider_name") or urlparse(url).netloc
+    description = clean_post_text(link.get("description") or "")
+    if len(description) > 200:
+        description = description[:200].rstrip() + "..."
+    image_url = link.get("image")
+
+    image_html = ""
+    if image_url:
+        image_html = (
+            f'<a href="{html.escape(url)}" style="display:block;">'
+            f'<img src="{html.escape(image_url)}" style="{S_POSTIMG}" alt=""></a>'
+        )
+
+    linkers_html = "".join(
+        f'<hr style="{S_POST_SEPARATOR}">{post_card_html(s, home_instance, first=False, show_image=False)}'
+        for s in linkers
+    )
+
+    card_style = S_POSTCARD_FIRST if first else S_POSTCARD
+    return f'''<div style="{card_style}">
+<div style="{S_LINKPROVIDER}">{html.escape(provider)}</div>
+<a href="{html.escape(url)}" style="{S_LINKTITLE}">{title}</a>
+{image_html}
+<div style="{S_POSTBODY}">{html.escape(description)}</div>
+{linkers_html}
+</div>'''
+
+
+def posts_section_html(statuses, home_instance, anchor_prefix):
+    if not statuses:
+        return f'<div style="{S_EMPTY}">(nothing available today)</div>'
+    parts = []
+    for i, s in enumerate(statuses):
+        if i > 0:
+            parts.append(f'<hr style="{S_POST_SEPARATOR}">')
+        parts.append(f'<div id="{anchor_prefix}-status-{i}">{post_card_html(s, home_instance, first=(i == 0))}</div>')
+    return "".join(parts)
+
+
+def links_section_html(links, home_instance, anchor_prefix):
+    if not links:
+        return f'<div style="{S_EMPTY}">(nothing available today)</div>'
+    parts = []
+    for i, l in enumerate(links):
+        if i > 0:
+            parts.append(f'<hr style="{S_POST_SEPARATOR}">')
+        parts.append(
+            f'<div id="{anchor_prefix}-link-{i}">'
+            f'{link_card_html(l, home_instance, l.get("linkers", []), first=(i == 0))}</div>'
+        )
+    return "".join(parts)
+
+
+def render_section(title, body_html):
+    return f'<div style="{S_H2}">{html.escape(title)}</div><div style="{S_TAGBOX}">{body_html}</div>'
+
+
+
+
+def best_link_instances(tag):
+    """Which instance(s) a merged/"Overall" tag should link out to: the
+    instance(s) that contributed the most uses to it. Returns more than
+    one entry only on an exact tie."""
+    by_instance = tag.get("by_instance") or {}
+    if not by_instance:
+        return []
+    max_uses = max(by_instance.values())
+    return sorted(inst for inst, uses in by_instance.items() if uses == max_uses)
+
+
+def tag_toc_link(tag, instances):
+    """One tag, rendered as a link to its best-match instance - or as one
+    link per tied instance, back to back, on an exact tie."""
+    name = html.escape(tag["name"])
+    if len(instances) <= 1:
+        instance = instances[0] if instances else AT_LARGE_INSTANCES[0]
+        return f'<a href="https://{instance}/tags/{tag["name"]}" style="{S_TOC_LINK}">#{name}</a>'
+    return "".join(
+        f'<a href="https://{inst}/tags/{tag["name"]}" style="{S_TOC_LINK}">#{name}</a>'
+        for inst in instances
+    )
+
+
+def dedup_at_large_tags(at_large_ranked, at_large_per_instance):
+    """One flat, deduped At-large tag list: merged/"Overall" top tags
+    first (already usage-ranked), then any additional tags that only
+    showed up in a single instance's own top list, in instance order.
+    Returns (tag, link_instances) pairs so hashtag_list_html doesn't
+    need to re-derive where each tag came from."""
+    seen = set()
+    pairs = []
+    for tag in at_large_ranked[:TAGS_PER_GROUP]:
+        key = tag["name"].lower()
+        if key not in seen:
+            seen.add(key)
+            pairs.append((tag, best_link_instances(tag)))
+    for instance in AT_LARGE_INSTANCES:
+        for tag in at_large_per_instance.get(instance, []):
+            key = tag["name"].lower()
+            if key not in seen:
+                seen.add(key)
+                pairs.append((tag, [instance]))
+    return pairs
+
+
+def hashtag_list_html(label, tag_instance_pairs):
+    if not tag_instance_pairs:
+        return ""
+    entries = [tag_toc_link(tag, instances) for tag, instances in tag_instance_pairs]
+    joined = " &middot; ".join(entries)
+    return f'<div style="{S_TOC}"><span style="{S_TOC_LABEL}">{html.escape(label)}:</span> {joined}</div>'
+
+
+def render_hashtag_footer(home_tags, at_large_pairs):
+    home_pairs = [(t, [HOME_INSTANCE]) for t in home_tags]
+    home_line = hashtag_list_html(HOME_INSTANCE, home_pairs)
+    at_large_line = hashtag_list_html("At-large", at_large_pairs)
+    return f'<div style="{S_H2}">Trending hashtags</div>{home_line}{at_large_line}'
+
+
 def tag_html(tag, posts, instance_for_posts, home_instance, anchor_id):
     name = tag["name"]
     uses = tag.get("uses")
     uses_html = f' <span style="{S_META}">{uses} uses yesterday</span>' if uses is not None else ""
 
     if posts:
-        posts_html = "".join(
-            post_card_html(p, home_instance, first=(i == 0)) for i, p in enumerate(posts)
-        )
+        cards = []
+        for i, p in enumerate(posts):
+            if i > 0:
+                cards.append(f'<hr style="{S_POST_SEPARATOR}">')
+            cards.append(post_card_html(p, home_instance, first=(i == 0)))
+        posts_html = "".join(cards)
     else:
         posts_html = f'<div style="{S_EMPTY}">(no sample posts available)</div>'
 
@@ -542,14 +792,9 @@ def tag_html(tag, posts, instance_for_posts, home_instance, anchor_id):
     )
 
 
-def build_toc(label, tags, anchor_prefix):
-    if not tags:
-        return ""
-    links = " &middot; ".join(
-        f'<a href="#{anchor_prefix}-{i}" style="{S_TOC_LINK}">#{html.escape(t["name"])}</a>'
-        for i, t in enumerate(tags)
-    )
-    return f'<div style="{S_TOC}"><span style="{S_TOC_LABEL}">{html.escape(label)}:</span> {links}</div>'
+
+
+
 
 
 def render_group_section(title, selected, instance_for_posts, home_instance, anchor_prefix):
@@ -563,32 +808,49 @@ def render_group_section(title, selected, instance_for_posts, home_instance, anc
     return f'<div style="{S_H2}">{html.escape(title)}</div>{body}'
 
 
-def build_digest_html(at_large_candidates, home_candidates, recurring, since_dt, before_dt):
+def build_digest_html(
+    at_large_ranked, home_ranked, recurring,
+    at_large_per_instance, at_large_statuses, at_large_links,
+    home_talking_statuses, home_talking_links, home_actual_statuses,
+):
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    at_large_selected = select_tags_with_posts(
-        at_large_candidates, AT_LARGE_INSTANCES[0], since_dt, before_dt, TAGS_PER_GROUP
+    at_large_posts_section = render_section(
+        "Trending posts at-large", posts_section_html(at_large_statuses, HOME_INSTANCE, "atlarge-posts")
+    )
+    at_large_links_section = render_section(
+        "Trending links at-large", links_section_html(at_large_links, HOME_INSTANCE, "atlarge-links")
+    )
+    home_posts_section = render_section(
+        f"Trending posts on {HOME_INSTANCE}", posts_section_html(home_talking_statuses, HOME_INSTANCE, "home-posts")
+    )
+    home_links_section = render_section(
+        f"Trending links on {HOME_INSTANCE}", links_section_html(home_talking_links, HOME_INSTANCE, "home-links")
+    )
+    home_actual_section = render_section(
+        f"Actually on {HOME_INSTANCE}", posts_section_html(home_actual_statuses, HOME_INSTANCE, "home-actual")
     )
 
-    at_large_names_lower = {t["name"].lower() for t, _ in at_large_selected}
-    home_candidates_deduped = [
-        t for t in home_candidates if t["name"].lower() not in at_large_names_lower
-    ]
-    home_selected = select_tags_with_posts(
-        home_candidates_deduped, HOME_INSTANCE, since_dt, before_dt, TAGS_PER_GROUP
-    )
+    at_large_pairs = dedup_at_large_tags(at_large_ranked, at_large_per_instance)
+    hashtag_footer = render_hashtag_footer(home_ranked[:TAGS_PER_GROUP], at_large_pairs)
 
-    toc_html = (
-        build_toc("At-large", [t for t, _ in at_large_selected], "atlarge")
-        + build_toc(HOME_INSTANCE, [t for t, _ in home_selected], "home")
-    )
-
-    at_large_section = render_group_section(
-        "Trending at-large", at_large_selected, AT_LARGE_INSTANCES[0], HOME_INSTANCE, "atlarge"
-    )
-    home_section = render_group_section(
-        f"Trending on {HOME_INSTANCE}", home_selected, HOME_INSTANCE, HOME_INSTANCE, "home"
-    )
+    legacy_html = ""
+    if INCLUDE_LEGACY_TAG_SECTIONS:
+        since_dt, before_dt = utc_day_bounds()
+        at_large_selected = select_tags_with_posts(
+            at_large_ranked, AT_LARGE_INSTANCES[0], since_dt, before_dt, TAGS_PER_GROUP
+        )
+        at_large_names_lower = {t["name"].lower() for t, _ in at_large_selected}
+        home_candidates_deduped = [
+            t for t in home_ranked if t["name"].lower() not in at_large_names_lower
+        ]
+        home_selected = select_tags_with_posts(
+            home_candidates_deduped, HOME_INSTANCE, since_dt, before_dt, TAGS_PER_GROUP
+        )
+        legacy_html = (
+            render_group_section("Trending at-large", at_large_selected, AT_LARGE_INSTANCES[0], HOME_INSTANCE, "atlarge")
+            + render_group_section(f"Trending on {HOME_INSTANCE}", home_selected, HOME_INSTANCE, HOME_INSTANCE, "home")
+        )
 
     recurring_html = ""
     if recurring:
@@ -601,13 +863,17 @@ def build_digest_html(at_large_candidates, home_candidates, recurring, since_dt,
     doc = f"""<html><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head><body style="{S_BODY}">
 <div style="{S_H1}">Fediverse Trending Digest</div>
 <div style="{S_SUBHEAD}">{date_str} &middot; use counts are for the last full UTC day</div>
-{toc_html}
-{at_large_section}
-{home_section}
+{at_large_posts_section}
+{at_large_links_section}
+{home_posts_section}
+{home_links_section}
+{home_actual_section}
+{hashtag_footer}
+{legacy_html}
 {recurring_html}
 </body></html>"""
 
-    included_names = [t["name"] for t, _ in at_large_selected] + [t["name"] for t, _ in home_selected]
+    included_names = [t["name"] for t in at_large_ranked[:TAGS_PER_GROUP]] + [t["name"] for t in home_ranked[:TAGS_PER_GROUP]]
     return doc, included_names
 
 
@@ -653,8 +919,7 @@ def main():
     log("=== fed_digest.py starting ===")
 
     log("\n--- At-large trends ---")
-    at_large_ranked = merge_at_large(AT_LARGE_INSTANCES)
-    at_large_ranked = apply_denylist(at_large_ranked)
+    at_large_ranked, at_large_per_instance = merge_at_large(AT_LARGE_INSTANCES)
     log(f"Candidates: {', '.join(t['name'] for t in at_large_ranked) or '(none)'}")
 
     log(f"\n--- {HOME_INSTANCE} trends ---")
@@ -665,20 +930,39 @@ def main():
     home_ranked = sorted(home_ranked, key=lambda t: t["uses"], reverse=True)
     log(f"Candidates: {', '.join(t['name'] for t in home_ranked) or '(none)'}")
 
+    log("\n--- At-large statuses & links ---")
+    at_large_statuses = merge_at_large_statuses(AT_LARGE_INSTANCES)
+    at_large_links = merge_at_large_links(AT_LARGE_INSTANCES)
+    for link in at_large_links:
+        sources = best_link_instances(link)
+        source_instance = sources[0] if sources else AT_LARGE_INSTANCES[0]
+        link["linkers"] = top_linkers_for(link, source_instance)
+
+    log(f"\n--- {HOME_INSTANCE} statuses & links ---")
+    home_status_candidates = fetch_trending_statuses(HOME_INSTANCE, limit=40)
+    home_link_candidates = fetch_trending_links(HOME_INSTANCE, limit=40)
+    for link in home_link_candidates:
+        link["uses"] = _yesterday_uses(link)
+
+    home_talking_statuses = rank_statuses(home_status_candidates, STATUSES_PER_GROUP)
+    home_talking_links = sorted(home_link_candidates, key=lambda l: l["uses"], reverse=True)[:LINKS_PER_GROUP]
+    for link in home_talking_links:
+        link["linkers"] = top_linkers_for(link, HOME_INSTANCE)
+    home_actual_statuses = rank_statuses(
+        [s for s in home_status_candidates if is_local_status(s)], STATUSES_PER_GROUP
+    )
+    log(
+        f"  {HOME_INSTANCE}: {len(home_talking_statuses)} talking-about statuses, "
+        f"{len(home_actual_statuses)} local-only statuses"
+    )
+
     log("\n--- Building digest ---")
-    since_dt, before_dt = utc_day_bounds()
-    since_local = since_dt.astimezone(LOCAL_TZ)
-    before_local = before_dt.astimezone(LOCAL_TZ)
-
-    def human(dt):
-        hour_12 = dt.strftime("%I:%M %p").lstrip("0") or dt.strftime("%I:%M %p")
-        return f"{dt.strftime('%b')} {dt.day}, {hour_12} {dt.tzname()}"
-
-    log(f"Post sample bounded to {human(since_local)} to {human(before_local)}")
     log_data = load_log()
     recurring = recurring_summary(log_data)
     html_body, included_names = build_digest_html(
-        at_large_ranked, home_ranked, recurring, since_dt, before_dt
+        at_large_ranked, home_ranked, recurring,
+        at_large_per_instance, at_large_statuses, at_large_links,
+        home_talking_statuses, home_talking_links, home_actual_statuses,
     )
 
     log_data = record_tags(log_data, included_names)

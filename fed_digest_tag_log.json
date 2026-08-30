@@ -11,7 +11,8 @@
     "dates": [
       "2026-08-06",
       "2026-08-07",
-      "2026-08-14"
+      "2026-08-14",
+      "2026-08-21"
     ]
   },
   "hiroshima": {
@@ -26,7 +27,9 @@
     "dates": [
       "2026-08-06",
       "2026-08-07",
-      "2026-08-14"
+      "2026-08-14",
+      "2026-08-21",
+      "2026-08-28"
     ]
   },
   "musiquinta": {
@@ -74,7 +77,9 @@
     "display": "makershour",
     "dates": [
       "2026-08-06",
-      "2026-08-14"
+      "2026-08-14",
+      "2026-08-21",
+      "2026-08-28"
     ]
   },
   "thursday": {
@@ -106,14 +111,18 @@
     "display": "JukeboxFridayNight",
     "dates": [
       "2026-08-08",
-      "2026-08-15"
+      "2026-08-15",
+      "2026-08-22",
+      "2026-08-29"
     ]
   },
   "fensterfreitag": {
     "display": "FensterFreitag",
     "dates": [
       "2026-08-08",
-      "2026-08-15"
+      "2026-08-15",
+      "2026-08-22",
+      "2026-08-29"
     ]
   },
   "birds": {
@@ -139,7 +148,10 @@
     "dates": [
       "2026-08-10",
       "2026-08-17",
-      "2026-08-18"
+      "2026-08-18",
+      "2026-08-24",
+      "2026-08-25",
+      "2026-08-30"
     ]
   },
   "foragersasongorpoem": {
@@ -158,7 +170,8 @@
     "display": "ListeningClub",
     "dates": [
       "2026-08-10",
-      "2026-08-17"
+      "2026-08-17",
+      "2026-08-24"
     ]
   },
   "fcsp": {
@@ -196,7 +209,8 @@
   "photomonday": {
     "display": "Photomonday",
     "dates": [
-      "2026-08-10"
+      "2026-08-10",
+      "2026-08-25"
     ]
   },
   "monsterdon": {
@@ -204,7 +218,9 @@
     "dates": [
       "2026-08-11",
       "2026-08-17",
-      "2026-08-18"
+      "2026-08-18",
+      "2026-08-24",
+      "2026-08-25"
     ]
   },
   "bookloverstvshows": {
@@ -216,14 +232,17 @@
   "mastobada": {
     "display": "mastobada",
     "dates": [
-      "2026-08-11"
+      "2026-08-11",
+      "2026-08-25"
     ]
   },
   "monochromemonday": {
     "display": "monochromemonday",
     "dates": [
       "2026-08-11",
-      "2026-08-18"
+      "2026-08-18",
+      "2026-08-25",
+      "2026-08-30"
     ]
   },
   "mashuprocksongsandmovies": {
@@ -242,7 +261,8 @@
     "display": "TuneTuesday",
     "dates": [
       "2026-08-12",
-      "2026-08-19"
+      "2026-08-19",
+      "2026-08-26"
     ]
   },
   "eclipse": {
@@ -250,7 +270,8 @@
     "dates": [
       "2026-08-12",
       "2026-08-13",
-      "2026-08-14"
+      "2026-08-14",
+      "2026-08-29"
     ]
   },
   "mondayactionmovie": {
@@ -275,14 +296,16 @@
     "display": "TextureTuesday",
     "dates": [
       "2026-08-12",
-      "2026-08-19"
+      "2026-08-19",
+      "2026-08-26"
     ]
   },
   "thicktrunktuesday": {
     "display": "thicktrunktuesday",
     "dates": [
       "2026-08-12",
-      "2026-08-19"
+      "2026-08-19",
+      "2026-08-26"
     ]
   },
   "\u30ea\u30ab\u30a4\u30c9": {
@@ -337,7 +360,8 @@
     "display": "seawednesday",
     "dates": [
       "2026-08-13",
-      "2026-08-20"
+      "2026-08-20",
+      "2026-08-27"
     ]
   },
   "sonnenfinsternis2026": {
@@ -361,7 +385,9 @@
   "thursdayfivelist": {
     "display": "ThursdayFiveList",
     "dates": [
-      "2026-08-14"
+      "2026-08-14",
+      "2026-08-21",
+      "2026-08-28"
     ]
   },
   "clacton": {
@@ -385,7 +411,9 @@
   "totp": {
     "display": "totp",
     "dates": [
-      "2026-08-15"
+      "2026-08-15",
+      "2026-08-22",
+      "2026-08-29"
     ]
   },
   "websitedownasong": {
@@ -403,7 +431,9 @@
   "windowfriday": {
     "display": "WindowFriday",
     "dates": [
-      "2026-08-15"
+      "2026-08-15",
+      "2026-08-22",
+      "2026-08-29"
     ]
   },
   "fursuitfriday": {
@@ -421,19 +451,24 @@
   "footpathfriday": {
     "display": "footpathfriday",
     "dates": [
-      "2026-08-15"
+      "2026-08-15",
+      "2026-08-22"
     ]
   },
   "bikenite": {
     "display": "bikenite",
     "dates": [
-      "2026-08-15"
+      "2026-08-15",
+      "2026-08-22",
+      "2026-08-30"
     ]
   },
   "catsofmastodon": {
     "display": "CatsOfMastodon",
     "dates": [
-      "2026-08-16"
+      "2026-08-16",
+      "2026-08-23",
+      "2026-08-30"
     ]
   },
   "relaxthecacksaplace": {
@@ -445,19 +480,24 @@
   "cats": {
     "display": "Cats",
     "dates": [
-      "2026-08-16"
+      "2026-08-16",
+      "2026-08-23",
+      "2026-08-30"
     ]
   },
   "kungfusat": {
     "display": "KungFuSat",
     "dates": [
-      "2026-08-16"
+      "2026-08-16",
+      "2026-08-30"
     ]
   },
   "screenshotsaturday": {
     "display": "ScreenshotSaturday",
     "dates": [
-      "2026-08-16"
+      "2026-08-16",
+      "2026-08-23",
+      "2026-08-30"
     ]
   },
   "indonesia": {
@@ -475,13 +515,15 @@
   "saturday": {
     "display": "saturday",
     "dates": [
-      "2026-08-16"
+      "2026-08-16",
+      "2026-08-30"
     ]
   },
   "insektensamstag": {
     "display": "insektensamstag",
     "dates": [
-      "2026-08-16"
+      "2026-08-16",
+      "2026-08-23"
     ]
   },
   "ahsoka": {
@@ -505,19 +547,23 @@
   "stillersonntag": {
     "display": "stillersonntag",
     "dates": [
-      "2026-08-17"
+      "2026-08-17",
+      "2026-08-24"
     ]
   },
   "sunday": {
     "display": "sunday",
     "dates": [
-      "2026-08-17"
+      "2026-08-17",
+      "2026-08-24",
+      "2026-08-30"
     ]
   },
   "myweekcounted": {
     "display": "MyWeekCounted",
     "dates": [
-      "2026-08-17"
+      "2026-08-17",
+      "2026-08-30"
     ]
   },
   "disneyland": {
@@ -566,7 +612,8 @@
   "fotomontag": {
     "display": "Fotomontag",
     "dates": [
-      "2026-08-18"
+      "2026-08-18",
+      "2026-08-25"
     ]
   },
   "heroes": {
@@ -632,7 +679,8 @@
   "musicwomenwednesday": {
     "display": "MusicWomenWednesday",
     "dates": [
-      "2026-08-20"
+      "2026-08-20",
+      "2026-08-27"
     ]
   },
   "angienixon": {
@@ -657,6 +705,358 @@
     "display": "kubernetes",
     "dates": [
       "2026-08-20"
+    ]
+  },
+  "alertandreadyfood": {
+    "display": "AlertAndReadyFood",
+    "dates": [
+      "2026-08-21"
+    ]
+  },
+  "\u5b9f\u6cc1": {
+    "display": "\u5b9f\u6cc1",
+    "dates": [
+      "2026-08-21"
+    ]
+  },
+  "ef30fedi": {
+    "display": "ef30fedi",
+    "dates": [
+      "2026-08-21"
+    ]
+  },
+  "howwerefeeling": {
+    "display": "howwerefeeling",
+    "dates": [
+      "2026-08-21"
+    ]
+  },
+  "debt": {
+    "display": "debt",
+    "dates": [
+      "2026-08-21"
+    ]
+  },
+  "ericswalwell": {
+    "display": "ericswalwell",
+    "dates": [
+      "2026-08-21"
+    ]
+  },
+  "hangrymovies": {
+    "display": "HangryMovies",
+    "dates": [
+      "2026-08-22"
+    ]
+  },
+  "hair": {
+    "display": "hair",
+    "dates": [
+      "2026-08-22"
+    ]
+  },
+  "brass": {
+    "display": "brass",
+    "dates": [
+      "2026-08-22"
+    ]
+  },
+  "fortnightfridaymusic": {
+    "display": "fortnightfridaymusic",
+    "dates": [
+      "2026-08-22"
+    ]
+  },
+  "canada": {
+    "display": "Canada",
+    "dates": [
+      "2026-08-23"
+    ]
+  },
+  "selfcareholidays": {
+    "display": "SelfCareHolidays",
+    "dates": [
+      "2026-08-23"
+    ]
+  },
+  "cdnpoli": {
+    "display": "cdnpoli",
+    "dates": [
+      "2026-08-23"
+    ]
+  },
+  "tariffs": {
+    "display": "tariffs",
+    "dates": [
+      "2026-08-23"
+    ]
+  },
+  "elbowsup": {
+    "display": "elbowsup",
+    "dates": [
+      "2026-08-23"
+    ]
+  },
+  "tradewar": {
+    "display": "tradewar",
+    "dates": [
+      "2026-08-23"
+    ]
+  },
+  "gardenharvesttvshows": {
+    "display": "GardenHarvestTVShows",
+    "dates": [
+      "2026-08-24"
+    ]
+  },
+  "newliv": {
+    "display": "NEWLIV",
+    "dates": [
+      "2026-08-24"
+    ]
+  },
+  "denstoraklimatdemonstrationen": {
+    "display": "denstoraklimatdemonstrationen",
+    "dates": [
+      "2026-08-24"
+    ]
+  },
+  "hawkfire": {
+    "display": "hawkfire",
+    "dates": [
+      "2026-08-24"
+    ]
+  },
+  "\u65b0\u82bd\u591a\u3044\u306e\u3067\u81ea\u5df1\u7d39\u4ecb\u3057\u3088\u3046": {
+    "display": "\u65b0\u82bd\u591a\u3044\u306e\u3067\u81ea\u5df1\u7d39\u4ecb\u3057\u3088\u3046",
+    "dates": [
+      "2026-08-24"
+    ]
+  },
+  "thestuff1985": {
+    "display": "thestuff1985",
+    "dates": [
+      "2026-08-25"
+    ]
+  },
+  "drivethruviralvideo": {
+    "display": "DriveThruViralVideo",
+    "dates": [
+      "2026-08-25"
+    ]
+  },
+  "monday": {
+    "display": "monday",
+    "dates": [
+      "2026-08-25"
+    ]
+  },
+  "lighthouse": {
+    "display": "lighthouse",
+    "dates": [
+      "2026-08-25"
+    ]
+  },
+  "dollyparton": {
+    "display": "dollyparton",
+    "dates": [
+      "2026-08-26",
+      "2026-08-27"
+    ]
+  },
+  "lesserknownfestivals": {
+    "display": "LesserKnownFestivals",
+    "dates": [
+      "2026-08-26"
+    ]
+  },
+  "rip": {
+    "display": "rip",
+    "dates": [
+      "2026-08-26"
+    ]
+  },
+  "waitingsongs": {
+    "display": "waitingsongs",
+    "dates": [
+      "2026-08-26"
+    ]
+  },
+  "dolly": {
+    "display": "dolly",
+    "dates": [
+      "2026-08-26"
+    ]
+  },
+  "ripdollyparton": {
+    "display": "ripdollyparton",
+    "dates": [
+      "2026-08-26"
+    ]
+  },
+  "macmini": {
+    "display": "macmini",
+    "dates": [
+      "2026-08-26"
+    ]
+  },
+  "timcurry": {
+    "display": "timcurry",
+    "dates": [
+      "2026-08-27",
+      "2026-08-28"
+    ]
+  },
+  "nepal": {
+    "display": "nepal",
+    "dates": [
+      "2026-08-27",
+      "2026-08-28"
+    ]
+  },
+  "meta": {
+    "display": "meta",
+    "dates": [
+      "2026-08-27"
+    ]
+  },
+  "kissandmakeupasong": {
+    "display": "KissAndMakeUpASong",
+    "dates": [
+      "2026-08-27"
+    ]
+  },
+  "tibet": {
+    "display": "Tibet",
+    "dates": [
+      "2026-08-27"
+    ]
+  },
+  "internationaldogday": {
+    "display": "internationaldogday",
+    "dates": [
+      "2026-08-27"
+    ]
+  },
+  "riptimcurry": {
+    "display": "riptimcurry",
+    "dates": [
+      "2026-08-27"
+    ]
+  },
+  "dogswishlistasong": {
+    "display": "DogsWishListASong",
+    "dates": [
+      "2026-08-28"
+    ]
+  },
+  "yayoikusama": {
+    "display": "yayoikusama",
+    "dates": [
+      "2026-08-28"
+    ]
+  },
+  "lakeontario": {
+    "display": "lakeontario",
+    "dates": [
+      "2026-08-28",
+      "2026-08-30"
+    ]
+  },
+  "huggingface": {
+    "display": "huggingface",
+    "dates": [
+      "2026-08-28"
+    ]
+  },
+  "transformers": {
+    "display": "transformers",
+    "dates": [
+      "2026-08-28"
+    ]
+  },
+  "lotterytvshows": {
+    "display": "LotteryTVShows",
+    "dates": [
+      "2026-08-29"
+    ]
+  },
+  "lunareclipse": {
+    "display": "lunareclipse",
+    "dates": [
+      "2026-08-29"
+    ]
+  },
+  "genugsamefilme": {
+    "display": "genugsamefilme",
+    "dates": [
+      "2026-08-29"
+    ]
+  },
+  "belikedolly": {
+    "display": "belikedolly",
+    "dates": [
+      "2026-08-29"
+    ]
+  },
+  "alternatefridaymusic": {
+    "display": "alternatefridaymusic",
+    "dates": [
+      "2026-08-29"
+    ]
+  },
+  "bicyclemovies": {
+    "display": "BicycleMovies",
+    "dates": [
+      "2026-08-30"
+    ]
+  },
+  "debian": {
+    "display": "debian",
+    "dates": [
+      "2026-08-30"
+    ]
+  },
+  "niger": {
+    "display": "Niger",
+    "dates": [
+      "2026-08-30"
+    ]
+  },
+  "tomcruise": {
+    "display": "tomcruise",
+    "dates": [
+      "2026-08-30"
+    ]
+  },
+  "google": {
+    "display": "google",
+    "dates": [
+      "2026-08-30"
+    ]
+  },
+  "iceland": {
+    "display": "Iceland",
+    "dates": [
+      "2026-08-30"
+    ]
+  },
+  "googlemaps": {
+    "display": "googlemaps",
+    "dates": [
+      "2026-08-30"
+    ]
+  },
+  "madisonsquaregarden": {
+    "display": "madisonsquaregarden",
+    "dates": [
+      "2026-08-30"
+    ]
+  },
+  "aewallin": {
+    "display": "AEWAllIn",
+    "dates": [
+      "2026-08-30"
     ]
   }
 }
