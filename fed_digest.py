@@ -74,6 +74,12 @@ AT_LARGE_INSTANCES = [
     "hachyderm.io",
     "fosstodon.org",
     "mstdn.social",
+    "mas.to",
+    "mastodon.online",
+    "infosec.exchange",
+    "universeodon.com",
+    "techhub.social",
+    "journa.host",
 ]
 
 HOME_INSTANCE = "beige.party"
@@ -82,6 +88,7 @@ TAGS_PER_GROUP = 5
 POSTS_PER_TAG = 3
 STATUSES_PER_GROUP = 5
 LINKS_PER_GROUP = 5
+BODY_CHAR_LIMIT = 700
 
 INCLUDE_LEGACY_TAG_SECTIONS = False  # detailed tag+sample-posts sections - flip True to bring back
 
@@ -542,19 +549,21 @@ S_TAGLINK = "font-size:12px;color:#FF8C42;margin-top:6px;text-align:right;"
 S_EMPTY = "color:#8C8577;font-style:italic;font-size:13px;"
 S_SEPARATOR = "border:none;border-top:1px solid #2F5B3E;margin:10px 0;"
 S_POST_SEPARATOR = "border:none;border-top:1px dashed #3E6B4E;margin:10px 0 0 0;"
-S_MIXED_SEPARATOR = "border:none;border-top:2px solid #FF8C42;margin:16px 0;"
+S_TOPICBOX = "border:1px solid #3E6B4E;border-left:3px solid #FF8C42;border-radius:8px;padding:10px 14px;margin-bottom:16px;"
+S_LINKER_SEPARATOR = "border:none;border-top:1px dotted #5C7C6C;margin:10px 0;"
 S_POSTCARD = "padding-top:8px;margin-top:0;"
 S_POSTCARD_FIRST = "padding-top:0;margin-top:0;"
-S_NAME = "font-weight:bold;font-size:13px;color:#F0EBE0;"
-S_HANDLE = "color:#B8AFA0;font-size:12px;margin-left:4px;"
-S_TIME = "color:#8C8577;font-size:11px;white-space:nowrap;"
+S_NAME = "font-weight:bold;font-size:13px;color:#F0EBE0;display:block;"
+S_HANDLE = "color:#B8AFA0;font-size:12px;display:block;margin:2px 0;"
+S_TIME = "color:#8C8577;font-size:11px;font-style:italic;display:block;margin-bottom:8px;"
 S_POSTBODY = "font-size:13px;line-height:1.4;margin:6px 0;max-width:65ch;overflow-wrap:break-word;white-space:normal;color:#F0EBE0;"
-S_POSTIMG = "max-width:100%;border-radius:6px;margin:6px 0;display:block;"
+S_POSTIMG = "max-width:220px;height:auto;border-radius:6px;margin:6px 0;display:block;"
 S_LANG = "color:#8C8577;font-style:italic;font-size:11px;"
 S_FOOTER_LEFT = "font-size:12px;color:#B8AFA0;text-align:left;vertical-align:middle;"
 S_FOOTER_CENTER = "font-size:12px;text-align:center;vertical-align:middle;"
 S_LINK = "color:#FF8C42;text-decoration:none;"
 S_RECURRING = "background:#1A4A30;border:1px solid #2F5B3E;border-radius:8px;padding:12px 16px;margin-top:28px;font-size:13px;color:#B8AFA0;"
+S_MIXED_SEPARATOR = "border:none;border-top:2px solid #FF8C42;margin:16px 0;"
 S_AVATAR = "border-radius:50%;vertical-align:middle;"
 S_TOC = "font-size:13px;margin:6px 0 18px 0;color:#B8AFA0;"
 S_TOC_LABEL = "font-weight:bold;color:#F0EBE0;"
@@ -577,7 +586,6 @@ def post_card_html(post, home_instance, first=False, show_image=True):
     account = post.get("account", {}) or {}
     display_name = html.escape(account.get("display_name") or account.get("username") or "unknown")
     acct = html.escape(account.get("acct", "unknown"))
-    avatar_url = account.get("avatar", "")
     timestamp = format_timestamp(post.get("created_at", ""))
     favs = post.get("favourites_count", 0)
     boosts = post.get("reblogs_count", 0)
@@ -588,8 +596,8 @@ def post_card_html(post, home_instance, first=False, show_image=True):
         lang_html = f'<div style="{S_LANG}">lang: {html.escape(lang)}</div>'
 
     body_text = clean_post_text(post.get("content", ""))
-    if len(body_text) > 320:
-        body_text = body_text[:320].rstrip() + "..."
+    if len(body_text) > BODY_CHAR_LIMIT:
+        body_text = body_text[:BODY_CHAR_LIMIT].rstrip() + "..."
     body_html = html.escape(body_text).replace("\n", "<br>")
 
     post_url = post.get("url") or post.get("uri") or ""
@@ -597,14 +605,6 @@ def post_card_html(post, home_instance, first=False, show_image=True):
     if post_url:
         interact_link = f"https://{home_instance}/authorize_interaction?uri={requests.utils.quote(post_url, safe='')}"
 
-    avatar_html = (
-        f'<img src="{html.escape(avatar_url)}" width="36" height="36" style="{S_AVATAR}" alt="">'
-        if avatar_url else ""
-    )
-
-    # Image preview - first image (or gifv thumbnail, itself a static
-    # image) attached to the post, if any. Clickable through to the post,
-    # matching Category A's "image preview, clickable" spec.
     img_url = first_image_url(post) if show_image else None
     image_html = ""
     if img_url:
@@ -621,13 +621,9 @@ def post_card_html(post, home_instance, first=False, show_image=True):
     )
 
     return f'''<div style="{card_style}">
-<table role="presentation" width="100%" style="border-collapse:collapse;">
-<tr>
-<td style="width:44px;vertical-align:top;">{avatar_html}</td>
-<td style="vertical-align:top;"><span style="{S_NAME}">{display_name}</span><span style="{S_HANDLE}">@{acct}</span></td>
-<td style="text-align:right;vertical-align:top;"><span style="{S_TIME}">{timestamp}</span></td>
-</tr>
-</table>
+<div style="{S_NAME}">{display_name}</div>
+<div style="{S_HANDLE}">@{acct}</div>
+<div style="{S_TIME}">{timestamp}</div>
 {image_html}
 <div style="{S_POSTBODY}">{body_html}</div>
 {lang_html}
@@ -658,7 +654,7 @@ def link_card_html(link, home_instance, linkers, first=False):
         )
 
     linkers_html = "".join(
-        f'<hr style="{S_POST_SEPARATOR}">{post_card_html(s, home_instance, first=False, show_image=False)}'
+        f'<hr style="{S_LINKER_SEPARATOR}">{post_card_html(s, home_instance, first=False, show_image=False)}'
         for s in linkers
     )
 
@@ -677,9 +673,10 @@ def posts_section_html(statuses, home_instance, anchor_prefix):
         return f'<div style="{S_EMPTY}">(nothing available today)</div>'
     parts = []
     for i, s in enumerate(statuses):
-        if i > 0:
-            parts.append(f'<hr style="{S_POST_SEPARATOR}">')
-        parts.append(f'<div id="{anchor_prefix}-status-{i}">{post_card_html(s, home_instance, first=(i == 0))}</div>')
+        parts.append(
+            f'<div id="{anchor_prefix}-status-{i}" style="{S_TOPICBOX}">'
+            f'{post_card_html(s, home_instance, first=True)}</div>'
+        )
     return "".join(parts)
 
 
@@ -688,11 +685,9 @@ def links_section_html(links, home_instance, anchor_prefix):
         return f'<div style="{S_EMPTY}">(nothing available today)</div>'
     parts = []
     for i, l in enumerate(links):
-        if i > 0:
-            parts.append(f'<hr style="{S_POST_SEPARATOR}">')
         parts.append(
-            f'<div id="{anchor_prefix}-link-{i}">'
-            f'{link_card_html(l, home_instance, l.get("linkers", []), first=(i == 0))}</div>'
+            f'<div id="{anchor_prefix}-link-{i}" style="{S_TOPICBOX}">'
+            f'{link_card_html(l, home_instance, l.get("linkers", []), first=True)}</div>'
         )
     return "".join(parts)
 
@@ -726,6 +721,20 @@ def tag_toc_link(tag, instances):
         for inst in instances
     )
 
+
+def status_key(status):
+    """Same identity logic merge_at_large_statuses already uses for dedup -
+    factored out so the home-vs-at-large dedup below uses an identical key."""
+    return status.get("uri") or status.get("url") or status.get("id")
+
+
+def dedup_home_tags(home_ranked, at_large_pairs, limit):
+    """Drops any home-instance tag that's already showing in the At-large
+    line, then backfills from the rest of home_ranked so the footer still
+    shows up to `limit` tags where possible."""
+    at_large_names = {t["name"].lower() for t, _ in at_large_pairs}
+    filtered = [t for t in home_ranked if t["name"].lower() not in at_large_names]
+    return filtered[:limit]
 
 def dedup_at_large_tags(at_large_ranked, at_large_per_instance):
     """One flat, deduped At-large tag list: merged/"Overall" top tags
@@ -832,8 +841,9 @@ def build_digest_html(
     )
 
     at_large_pairs = dedup_at_large_tags(at_large_ranked, at_large_per_instance)
-    hashtag_footer = render_hashtag_footer(home_ranked[:TAGS_PER_GROUP], at_large_pairs)
-
+    home_tags = dedup_home_tags(home_ranked, at_large_pairs, TAGS_PER_GROUP)
+    hashtag_footer = render_hashtag_footer(home_tags, at_large_pairs)
+  
     legacy_html = ""
     if INCLUDE_LEGACY_TAG_SECTIONS:
         since_dt, before_dt = utc_day_bounds()
@@ -944,13 +954,26 @@ def main():
     for link in home_link_candidates:
         link["uses"] = _yesterday_uses(link)
 
-    home_talking_statuses = rank_statuses(home_status_candidates, STATUSES_PER_GROUP)
-    home_talking_links = sorted(home_link_candidates, key=lambda l: l["uses"], reverse=True)[:LINKS_PER_GROUP]
+    at_large_status_keys = {status_key(s) for s in at_large_statuses}
+    home_status_candidates_deduped = [
+        s for s in home_status_candidates if status_key(s) not in at_large_status_keys
+    ]
+    home_talking_statuses = rank_statuses(home_status_candidates_deduped, STATUSES_PER_GROUP)
+
+    at_large_link_urls = {l.get("url") for l in at_large_links}
+    home_link_candidates_deduped = [
+        l for l in home_link_candidates if l.get("url") not in at_large_link_urls
+    ]
+    home_talking_links = sorted(
+        home_link_candidates_deduped, key=lambda l: l["uses"], reverse=True
+    )[:LINKS_PER_GROUP]
     for link in home_talking_links:
         link["linkers"] = top_linkers_for(link, HOME_INSTANCE)
+
     home_actual_statuses = rank_statuses(
         [s for s in home_status_candidates if is_local_status(s)], STATUSES_PER_GROUP
     )
+
     log(
         f"  {HOME_INSTANCE}: {len(home_talking_statuses)} talking-about statuses, "
         f"{len(home_actual_statuses)} local-only statuses"
