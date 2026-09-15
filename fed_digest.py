@@ -557,7 +557,9 @@ S_NAME = "font-weight:bold;font-size:13px;color:#F0EBE0;display:block;"
 S_HANDLE = "color:#B8AFA0;font-size:12px;display:block;margin:2px 0;"
 S_TIME = "color:#8C8577;font-size:11px;font-style:italic;display:block;margin-bottom:8px;"
 S_POSTBODY = "font-size:13px;line-height:1.4;margin:6px 0;max-width:65ch;overflow-wrap:break-word;white-space:normal;color:#F0EBE0;"
-S_POSTIMG = "max-width:220px;height:auto;border-radius:6px;margin:6px 0;display:block;"
+S_POSTIMG_BOX = "position:relative;width:100%;max-width:480px;height:280px;border-radius:6px;overflow:hidden;margin:6px 0;"
+S_POSTIMG_BG = "position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;filter:blur(20px);transform:scale(1.15);"
+S_POSTIMG_FG = "position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:contain;"
 S_LANG = "color:#8C8577;font-style:italic;font-size:11px;"
 S_FOOTER_LEFT = "font-size:12px;color:#B8AFA0;text-align:left;vertical-align:middle;"
 S_FOOTER_CENTER = "font-size:12px;text-align:center;vertical-align:middle;"
@@ -581,6 +583,17 @@ def first_image_url(post):
             return att["preview_url"]
     return None
 
+def blurred_image_html(img_url):
+    """Blurred, cropped copy of the image as background filling the box;
+    the same image, un-cropped and fully visible, layered on top. Works
+    for any source aspect ratio without losing part of the image or
+    leaving plain letterbox bars - the blurred background fills whatever
+    the contained foreground doesn't."""
+    escaped = html.escape(img_url)
+    return f'''<div style="{S_POSTIMG_BOX}">
+<img src="{escaped}" style="{S_POSTIMG_BG}" alt="">
+<img src="{escaped}" style="{S_POSTIMG_FG}" alt="">
+</div>'''
 
 def post_card_html(post, home_instance, first=False, show_image=True):
     account = post.get("account", {}) or {}
@@ -608,10 +621,10 @@ def post_card_html(post, home_instance, first=False, show_image=True):
     img_url = first_image_url(post) if show_image else None
     image_html = ""
     if img_url:
-        img_tag = f'<img src="{html.escape(img_url)}" style="{S_POSTIMG}" alt="">'
+        img_block = blurred_image_html(img_url)
         image_html = (
-            f'<a href="{html.escape(interact_link)}" style="display:block;">{img_tag}</a>'
-            if interact_link else img_tag
+            f'<a href="{html.escape(interact_link)}" style="display:block;">{img_block}</a>'
+            if interact_link else img_block
         )
 
     card_style = S_POSTCARD_FIRST if first else S_POSTCARD
@@ -649,8 +662,7 @@ def link_card_html(link, home_instance, linkers, first=False):
     image_html = ""
     if image_url:
         image_html = (
-            f'<a href="{html.escape(url)}" style="display:block;">'
-            f'<img src="{html.escape(image_url)}" style="{S_POSTIMG}" alt=""></a>'
+            f'<a href="{html.escape(url)}" style="display:block;">{blurred_image_html(image_url)}</a>'
         )
 
     linkers_html = "".join(
