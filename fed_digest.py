@@ -38,17 +38,17 @@ keys r2g.py uses. Point DOTENV_PATH below at r2g's existing .env, or
 give this script its own.
 """
 
+import html
+import json
 import os
 import re
-import sys
-import json
-import html
-import time
 import smtplib
 import ssl
+import sys
+import time
 import traceback
+from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
-from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
@@ -90,7 +90,9 @@ STATUSES_PER_GROUP = 5
 LINKS_PER_GROUP = 5
 BODY_CHAR_LIMIT = 700
 
-INCLUDE_LEGACY_TAG_SECTIONS = False  # detailed tag+sample-posts sections - flip True to bring back
+INCLUDE_LEGACY_TAG_SECTIONS = (
+    False  # detailed tag+sample-posts sections - flip True to bring back
+)
 
 DENYLIST = {
     "caturday",
@@ -127,6 +129,7 @@ AUTOCLOSE_SECONDS = 5
 # silent when run headless via Task Scheduler.
 # -------------------------------
 
+
 def is_interactive():
     try:
         return sys.stdout.isatty()
@@ -143,9 +146,12 @@ def log(msg):
 def pause_before_exit(seconds=AUTOCLOSE_SECONDS):
     if not is_interactive():
         return
-    print(f"\nDone. This window closes automatically in {seconds} seconds - press Enter to keep it open instead.")
+    print(
+        f"\nDone. This window closes automatically in {seconds} seconds - press Enter to keep it open instead."
+    )
     try:
         import msvcrt
+
         start = time.time()
         keep_open = False
         while time.time() - start < seconds:
@@ -167,6 +173,7 @@ def pause_before_exit(seconds=AUTOCLOSE_SECONDS):
 # -------------------------------
 # Trend fetching
 # -------------------------------
+
 
 def request_with_retry(url, params, retries=1, backoff_seconds=2):
     """GET with one retry on timeout/connection failure. Returns the
@@ -231,6 +238,7 @@ def top_linkers_for(link, instance, limit=3):
         key=lambda s: s.get("favourites_count", 0) + s.get("reblogs_count", 0),
         reverse=True,
     )[:limit]
+
 
 def fetch_trending_links(instance, limit=20):
     url = f"https://{instance}/api/v1/trends/links"
@@ -304,6 +312,7 @@ def merge_at_large(instance_list, limit=20):
 # Trending statuses & links (at-large merge + home)
 # -------------------------------
 
+
 def merge_at_large_statuses(instance_list, limit=20):
     """Pools trending statuses across instances, dedup'd by URI, ranked
     by favs+boosts. No use-count history on Status objects (unlike tags
@@ -335,7 +344,9 @@ def merge_at_large_links(instance_list, limit=20):
             uses = _yesterday_uses(link)
             if key in merged:
                 merged[key]["uses"] += uses
-                merged[key]["by_instance"][instance] = merged[key]["by_instance"].get(instance, 0) + uses
+                merged[key]["by_instance"][instance] = (
+                    merged[key]["by_instance"].get(instance, 0) + uses
+                )
             else:
                 entry = dict(link)
                 entry["uses"] = uses
@@ -364,6 +375,7 @@ def is_local_status(status):
 # Post sampling
 # -------------------------------
 
+
 def utc_day_bounds():
     """Returns (start_of_yesterday, start_of_today) in UTC - the exact
     window that history[1]'s use-count covers, so post sampling can be
@@ -382,7 +394,9 @@ def snowflake_id_for_utc(dt):
     return str(ms << 16)
 
 
-def fetch_top_posts_for_tag(instance, hashtag, since_dt, before_dt, limit=3, pool_size=40):
+def fetch_top_posts_for_tag(
+    instance, hashtag, since_dt, before_dt, limit=3, pool_size=40
+):
     """Pull candidate posts bounded to [since_dt, before_dt) - the same
     UTC day the reported use-count covers - then rank by engagement.
     Without this bound, "top posts" ends up meaning "whatever's most
@@ -418,7 +432,9 @@ def all_posts_non_english(posts):
     return all(p.get("language") not in NATIVE_LANGUAGES for p in posts)
 
 
-def select_tags_with_posts(candidates, instance_for_posts, since_dt, before_dt, target_count):
+def select_tags_with_posts(
+    candidates, instance_for_posts, since_dt, before_dt, target_count
+):
     """Walks ranked candidate tags in order, fetching each one's sample
     posts up front (rather than at render time) so a tag that turns out
     to be all-non-English can be skipped and backfilled by the
@@ -462,7 +478,9 @@ def format_timestamp(created_at):
         dt_utc = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
         dt_local = dt_utc.astimezone(LOCAL_TZ)
         tz_abbr = dt_local.tzname()  # "EDT" or "EST", handled automatically
-        hour_12 = dt_local.strftime("%I:%M %p").lstrip("0") or dt_local.strftime("%I:%M %p")
+        hour_12 = dt_local.strftime("%I:%M %p").lstrip("0") or dt_local.strftime(
+            "%I:%M %p"
+        )
         return f"{dt_local.strftime('%b')} {dt_local.day}, {hour_12} {tz_abbr}"
     except Exception:
         return created_at
@@ -471,6 +489,7 @@ def format_timestamp(created_at):
 # -------------------------------
 # Tag frequency log (recurring-tags footer)
 # -------------------------------
+
 
 def load_log():
     if LOG_PATH.exists():
@@ -510,7 +529,8 @@ def prune_log(log_data, window_days=RECURRING_WINDOW_DAYS):
     pruned = {}
     for key, entry in log_data.items():
         recent_dates = [
-            d for d in entry["dates"]
+            d
+            for d in entry["dates"]
             if (cutoff - datetime.strptime(d, "%Y-%m-%d").date()).days <= window_days
         ]
         if recent_dates:
@@ -518,12 +538,15 @@ def prune_log(log_data, window_days=RECURRING_WINDOW_DAYS):
     return pruned
 
 
-def recurring_summary(log_data, window_days=RECURRING_WINDOW_DAYS, top_n=RECURRING_TOP_N):
+def recurring_summary(
+    log_data, window_days=RECURRING_WINDOW_DAYS, top_n=RECURRING_TOP_N
+):
     cutoff = datetime.now(timezone.utc).date()
     counts = []
     for entry in log_data.values():
         recent = [
-            d for d in entry["dates"]
+            d
+            for d in entry["dates"]
             if (cutoff - datetime.strptime(d, "%Y-%m-%d").date()).days <= window_days
         ]
         if recent:
@@ -555,7 +578,9 @@ S_POSTCARD = "padding-top:8px;margin-top:0;"
 S_POSTCARD_FIRST = "padding-top:0;margin-top:0;"
 S_NAME = "font-weight:bold;font-size:13px;color:#F0EBE0;display:block;"
 S_HANDLE = "color:#B8AFA0;font-size:12px;display:block;margin:2px 0;"
-S_TIME = "color:#8C8577;font-size:11px;font-style:italic;display:block;margin-bottom:8px;"
+S_TIME = (
+    "color:#8C8577;font-size:11px;font-style:italic;display:block;margin-bottom:8px;"
+)
 S_POSTBODY = "font-size:13px;line-height:1.4;margin:6px 0;max-width:65ch;overflow-wrap:break-word;white-space:normal;color:#F0EBE0;"
 S_POSTIMG_BOX = "position:relative;width:100%;max-width:480px;height:280px;border-radius:6px;overflow:hidden;margin:6px 0;"
 S_POSTIMG_BG = "position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;filter:blur(20px);transform:scale(1.15);"
@@ -570,7 +595,9 @@ S_AVATAR = "border-radius:50%;vertical-align:middle;"
 S_TOC = "font-size:13px;margin:6px 0 18px 0;color:#B8AFA0;"
 S_TOC_LABEL = "font-weight:bold;color:#F0EBE0;"
 S_TOC_LINK = "color:#FF8C42;text-decoration:none;"
-S_LINKPROVIDER = "color:#8C8577;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;"
+S_LINKPROVIDER = (
+    "color:#8C8577;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;"
+)
 S_LINKTITLE = "font-weight:bold;font-size:14px;color:#FF8C42;text-decoration:none;display:block;margin:2px 0 4px 0;"
 
 
@@ -583,6 +610,7 @@ def first_image_url(post):
             return att["preview_url"]
     return None
 
+
 def blurred_image_html(img_url):
     """Blurred, cropped copy of the image as background filling the box;
     the same image, un-cropped and fully visible, layered on top. Works
@@ -590,14 +618,17 @@ def blurred_image_html(img_url):
     leaving plain letterbox bars - the blurred background fills whatever
     the contained foreground doesn't."""
     escaped = html.escape(img_url)
-    return f'''<div style="{S_POSTIMG_BOX}">
+    return f"""<div style="{S_POSTIMG_BOX}">
 <img src="{escaped}" style="{S_POSTIMG_BG}" alt="">
 <img src="{escaped}" style="{S_POSTIMG_FG}" alt="">
-</div>'''
+</div>"""
+
 
 def post_card_html(post, home_instance, first=False, show_image=True):
     account = post.get("account", {}) or {}
-    display_name = html.escape(account.get("display_name") or account.get("username") or "unknown")
+    display_name = html.escape(
+        account.get("display_name") or account.get("username") or "unknown"
+    )
     acct = html.escape(account.get("acct", "unknown"))
     timestamp = format_timestamp(post.get("created_at", ""))
     favs = post.get("favourites_count", 0)
@@ -624,16 +655,18 @@ def post_card_html(post, home_instance, first=False, show_image=True):
         img_block = blurred_image_html(img_url)
         image_html = (
             f'<a href="{html.escape(interact_link)}" style="display:block;">{img_block}</a>'
-            if interact_link else img_block
+            if interact_link
+            else img_block
         )
 
     card_style = S_POSTCARD_FIRST if first else S_POSTCARD
     interact_cell = (
         f'<a href="{html.escape(interact_link)}" style="{S_LINK}">Open &amp; interact &#8599;</a>'
-        if interact_link else ""
+        if interact_link
+        else ""
     )
 
-    return f'''<div style="{card_style}">
+    return f"""<div style="{card_style}">
 <div style="{S_NAME}">{display_name}</div>
 <div style="{S_HANDLE}">@{acct}</div>
 <div style="{S_TIME}">{timestamp}</div>
@@ -647,7 +680,7 @@ def post_card_html(post, home_instance, first=False, show_image=True):
 <td style="width:20%;"></td>
 </tr>
 </table>
-</div>'''
+</div>"""
 
 
 def link_card_html(link, home_instance, linkers, first=False):
@@ -661,9 +694,7 @@ def link_card_html(link, home_instance, linkers, first=False):
 
     image_html = ""
     if image_url:
-        image_html = (
-            f'<a href="{html.escape(url)}" style="display:block;">{blurred_image_html(image_url)}</a>'
-        )
+        image_html = f'<a href="{html.escape(url)}" style="display:block;">{blurred_image_html(image_url)}</a>'
 
     linkers_html = "".join(
         f'<hr style="{S_LINKER_SEPARATOR}">{post_card_html(s, home_instance, first=False, show_image=False)}'
@@ -671,13 +702,13 @@ def link_card_html(link, home_instance, linkers, first=False):
     )
 
     card_style = S_POSTCARD_FIRST if first else S_POSTCARD
-    return f'''<div style="{card_style}">
+    return f"""<div style="{card_style}">
 <div style="{S_LINKPROVIDER}">{html.escape(provider)}</div>
 <a href="{html.escape(url)}" style="{S_LINKTITLE}">{title}</a>
 {image_html}
 <div style="{S_POSTBODY}">{html.escape(description)}</div>
 {linkers_html}
-</div>'''
+</div>"""
 
 
 def posts_section_html(statuses, home_instance, anchor_prefix):
@@ -687,7 +718,7 @@ def posts_section_html(statuses, home_instance, anchor_prefix):
     for i, s in enumerate(statuses):
         parts.append(
             f'<div id="{anchor_prefix}-status-{i}" style="{S_TOPICBOX}">'
-            f'{post_card_html(s, home_instance, first=True)}</div>'
+            f"{post_card_html(s, home_instance, first=True)}</div>"
         )
     return "".join(parts)
 
@@ -706,8 +737,6 @@ def links_section_html(links, home_instance, anchor_prefix):
 
 def render_section(title, body_html):
     return f'<div style="{S_H2}">{html.escape(title)}</div><div style="{S_TAGBOX}">{body_html}</div>'
-
-
 
 
 def best_link_instances(tag):
@@ -747,6 +776,7 @@ def dedup_home_tags(home_ranked, at_large_pairs, limit):
     at_large_names = {t["name"].lower() for t, _ in at_large_pairs}
     filtered = [t for t in home_ranked if t["name"].lower() not in at_large_names]
     return filtered[:limit]
+
 
 def dedup_at_large_tags(at_large_ranked, at_large_per_instance):
     """One flat, deduped At-large tag list: merged/"Overall" top tags
@@ -788,7 +818,11 @@ def render_hashtag_footer(home_tags, at_large_pairs):
 def tag_html(tag, posts, instance_for_posts, home_instance, anchor_id):
     name = tag["name"]
     uses = tag.get("uses")
-    uses_html = f' <span style="{S_META}">{uses} uses yesterday</span>' if uses is not None else ""
+    uses_html = (
+        f' <span style="{S_META}">{uses} uses yesterday</span>'
+        if uses is not None
+        else ""
+    )
 
     if posts:
         cards = []
@@ -805,57 +839,67 @@ def tag_html(tag, posts, instance_for_posts, home_instance, anchor_id):
     return (
         f'<div id="{anchor_id}" style="{S_TAGBOX}">'
         f'<span style="{S_TAGNAME}">#{html.escape(name)}</span>{uses_html}'
-        f'{separator}'
-        f'{posts_html}'
-        f'{separator}'
+        f"{separator}"
+        f"{posts_html}"
+        f"{separator}"
         f'<div style="{S_TAGLINK}"><a href="https://{instance_for_posts}/tags/{name}" style="{S_LINK}">full tag feed &rarr;</a></div>'
-        f'</div>'
+        f"</div>"
     )
 
 
-
-
-
-
-
-def render_group_section(title, selected, instance_for_posts, home_instance, anchor_prefix):
+def render_group_section(
+    title, selected, instance_for_posts, home_instance, anchor_prefix
+):
     if not selected:
         body = f'<div style="{S_EMPTY}">(no tags survived filtering today)</div>'
     else:
         body = "".join(
-            tag_html(tag, posts, instance_for_posts, home_instance, f"{anchor_prefix}-{i}")
+            tag_html(
+                tag, posts, instance_for_posts, home_instance, f"{anchor_prefix}-{i}"
+            )
             for i, (tag, posts) in enumerate(selected)
         )
     return f'<div style="{S_H2}">{html.escape(title)}</div>{body}'
 
 
 def build_digest_html(
-    at_large_ranked, home_ranked, recurring,
-    at_large_per_instance, at_large_statuses, at_large_links,
-    home_talking_statuses, home_talking_links, home_actual_statuses,
+    at_large_ranked,
+    home_ranked,
+    recurring,
+    at_large_per_instance,
+    at_large_statuses,
+    at_large_links,
+    home_talking_statuses,
+    home_talking_links,
+    home_actual_statuses,
 ):
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     at_large_posts_section = render_section(
-        "Trending posts at-large", posts_section_html(at_large_statuses, HOME_INSTANCE, "atlarge-posts")
+        "Trending posts at-large",
+        posts_section_html(at_large_statuses, HOME_INSTANCE, "atlarge-posts"),
     )
     at_large_links_section = render_section(
-        "Trending links at-large", links_section_html(at_large_links, HOME_INSTANCE, "atlarge-links")
+        "Trending links at-large",
+        links_section_html(at_large_links, HOME_INSTANCE, "atlarge-links"),
     )
     home_posts_section = render_section(
-        f"Trending posts on {HOME_INSTANCE}", posts_section_html(home_talking_statuses, HOME_INSTANCE, "home-posts")
+        f"Trending posts on {HOME_INSTANCE}",
+        posts_section_html(home_talking_statuses, HOME_INSTANCE, "home-posts"),
     )
     home_links_section = render_section(
-        f"Trending links on {HOME_INSTANCE}", links_section_html(home_talking_links, HOME_INSTANCE, "home-links")
+        f"Trending links on {HOME_INSTANCE}",
+        links_section_html(home_talking_links, HOME_INSTANCE, "home-links"),
     )
     home_actual_section = render_section(
-        f"Actually on {HOME_INSTANCE}", posts_section_html(home_actual_statuses, HOME_INSTANCE, "home-actual")
+        f"Actually on {HOME_INSTANCE}",
+        posts_section_html(home_actual_statuses, HOME_INSTANCE, "home-actual"),
     )
 
     at_large_pairs = dedup_at_large_tags(at_large_ranked, at_large_per_instance)
     home_tags = dedup_home_tags(home_ranked, at_large_pairs, TAGS_PER_GROUP)
     hashtag_footer = render_hashtag_footer(home_tags, at_large_pairs)
-  
+
     legacy_html = ""
     if INCLUDE_LEGACY_TAG_SECTIONS:
         since_dt, before_dt = utc_day_bounds()
@@ -869,17 +913,28 @@ def build_digest_html(
         home_selected = select_tags_with_posts(
             home_candidates_deduped, HOME_INSTANCE, since_dt, before_dt, TAGS_PER_GROUP
         )
-        legacy_html = (
-            render_group_section("Trending at-large", at_large_selected, AT_LARGE_INSTANCES[0], HOME_INSTANCE, "atlarge")
-            + render_group_section(f"Trending on {HOME_INSTANCE}", home_selected, HOME_INSTANCE, HOME_INSTANCE, "home")
+        legacy_html = render_group_section(
+            "Trending at-large",
+            at_large_selected,
+            AT_LARGE_INSTANCES[0],
+            HOME_INSTANCE,
+            "atlarge",
+        ) + render_group_section(
+            f"Trending on {HOME_INSTANCE}",
+            home_selected,
+            HOME_INSTANCE,
+            HOME_INSTANCE,
+            "home",
         )
 
     recurring_html = ""
     if recurring:
-        items = "".join(f"<li>#{html.escape(n)} - appeared {c}x</li>" for n, c in recurring)
+        items = "".join(
+            f"<li>#{html.escape(n)} - appeared {c}x</li>" for n, c in recurring
+        )
         recurring_html = (
             f'<div style="{S_RECURRING}"><strong>Recurring tags (last {RECURRING_WINDOW_DAYS} days):</strong> '
-            f'candidates for your denylist.<ul>{items}</ul></div>'
+            f"candidates for your denylist.<ul>{items}</ul></div>"
         )
 
     doc = f"""<html><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head><body style="{S_BODY}">
@@ -895,13 +950,16 @@ def build_digest_html(
 {recurring_html}
 </body></html>"""
 
-    included_names = [t["name"] for t in at_large_ranked[:TAGS_PER_GROUP]] + [t["name"] for t in home_ranked[:TAGS_PER_GROUP]]
+    included_names = [t["name"] for t in at_large_ranked[:TAGS_PER_GROUP]] + [
+        t["name"] for t in home_ranked[:TAGS_PER_GROUP]
+    ]
     return doc, included_names
 
 
 # -------------------------------
 # Send
 # -------------------------------
+
 
 def send_email(subject, html_body):
     load_dotenv(DOTENV_PATH)
@@ -930,6 +988,7 @@ def send_email(subject, html_body):
 # -------------------------------
 # Main
 # -------------------------------
+
 
 def main():
     global USER_AGENT
@@ -970,7 +1029,9 @@ def main():
     home_status_candidates_deduped = [
         s for s in home_status_candidates if status_key(s) not in at_large_status_keys
     ]
-    home_talking_statuses = rank_statuses(home_status_candidates_deduped, STATUSES_PER_GROUP)
+    home_talking_statuses = rank_statuses(
+        home_status_candidates_deduped, STATUSES_PER_GROUP
+    )
 
     at_large_link_urls = {l.get("url") for l in at_large_links}
     home_link_candidates_deduped = [
@@ -995,9 +1056,15 @@ def main():
     log_data = load_log()
     recurring = recurring_summary(log_data)
     html_body, included_names = build_digest_html(
-        at_large_ranked, home_ranked, recurring,
-        at_large_per_instance, at_large_statuses, at_large_links,
-        home_talking_statuses, home_talking_links, home_actual_statuses,
+        at_large_ranked,
+        home_ranked,
+        recurring,
+        at_large_per_instance,
+        at_large_statuses,
+        at_large_links,
+        home_talking_statuses,
+        home_talking_links,
+        home_actual_statuses,
     )
 
     log_data = record_tags(log_data, included_names)
