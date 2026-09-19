@@ -582,9 +582,9 @@ S_TIME = (
     "color:#8C8577;font-size:11px;font-style:italic;display:block;margin-bottom:8px;"
 )
 S_POSTBODY = "font-size:13px;line-height:1.4;margin:6px 0;max-width:65ch;overflow-wrap:break-word;white-space:normal;color:#F0EBE0;"
-S_POSTIMG_BOX = "position:relative;width:100%;max-width:480px;height:280px;border-radius:6px;overflow:hidden;margin:6px 0;"
-S_POSTIMG_BG = "position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;filter:blur(20px);transform:scale(1.15);"
-S_POSTIMG_FG = "position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:contain;"
+S_POSTIMG_BOX = "width:480px;max-width:100%;height:280px;overflow:hidden;border-radius:6px;margin:6px 0;"
+S_POSTIMG_BG = "display:block;width:100%;height:280px;"
+S_POSTIMG_FG = "display:block;width:100%;height:280px;margin-top:-280px;"
 S_LANG = "color:#8C8577;font-style:italic;font-size:11px;"
 S_FOOTER_LEFT = "font-size:12px;color:#B8AFA0;text-align:left;vertical-align:middle;"
 S_FOOTER_CENTER = "font-size:12px;text-align:center;vertical-align:middle;"
@@ -611,17 +611,29 @@ def first_image_url(post):
     return None
 
 
-def blurred_image_html(img_url):
-    """Blurred, cropped copy of the image as background filling the box;
-    the same image, un-cropped and fully visible, layered on top. Works
-    for any source aspect ratio without losing part of the image or
-    leaving plain letterbox bars - the blurred background fills whatever
-    the contained foreground doesn't."""
-    escaped = html.escape(img_url)
-    return f"""<div style="{S_POSTIMG_BOX}">
-<img src="{escaped}" style="{S_POSTIMG_BG}" alt="">
-<img src="{escaped}" style="{S_POSTIMG_FG}" alt="">
-</div>"""
+def wsrv_url(img_url, width, height, fit, blur=None):
+    """Builds a wsrv.nl (open-source image proxy, wsrv.nl/mission) URL that
+    does the crop/blur as real pixels server-side - Gmail strips both
+    filter and position from inline styles, so anything done client-side
+    with CSS alone isn't reliable here."""
+    encoded = requests.utils.quote(img_url, safe="")
+    url = f"https://wsrv.nl/?url={encoded}&w={width}&h={height}&fit={fit}"
+    if blur:
+        url += f"&blur={blur}"
+    return url
+
+
+def blurred_image_html(img_url, width=480, height=280):
+    """Blurred, cropped copy as background filling the box; the same
+    image, un-cropped, layered on top - both pre-rendered by wsrv.nl at
+    the exact target size, so no CSS trick is needed to make them line
+    up or to make the background actually look blurred."""
+    bg_url = html.escape(wsrv_url(img_url, width, height, "cover", blur=15))
+    fg_url = html.escape(wsrv_url(img_url, width, height, "contain"))
+    return f'''<div style="{S_POSTIMG_BOX}">
+<img src="{bg_url}" width="{width}" height="{height}" style="{S_POSTIMG_BG}" alt="">
+<img src="{fg_url}" width="{width}" height="{height}" style="{S_POSTIMG_FG}" alt="">
+</div>'''
 
 
 def post_card_html(post, home_instance, first=False, show_image=True):
