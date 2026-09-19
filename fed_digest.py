@@ -52,6 +52,9 @@ from email.mime.text import MIMEText
 from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
+import base64
+from io import BytesIO
+from PIL import Image, ImageFilter, ImageOps
 
 import requests
 from dotenv import load_dotenv
@@ -582,9 +585,7 @@ S_TIME = (
     "color:#8C8577;font-size:11px;font-style:italic;display:block;margin-bottom:8px;"
 )
 S_POSTBODY = "font-size:13px;line-height:1.4;margin:6px 0;max-width:65ch;overflow-wrap:break-word;white-space:normal;color:#F0EBE0;"
-S_POSTIMG_BOX = "width:480px;max-width:100%;height:280px;overflow:hidden;border-radius:6px;margin:6px 0;"
-S_POSTIMG_BG = "display:block;width:100%;height:280px;"
-S_POSTIMG_FG = "display:block;width:100%;height:280px;margin-top:-280px;"
+S_POSTIMG = "display:block;width:100%;max-width:480px;height:auto;border-radius:6px;margin:6px 0;"
 S_LANG = "color:#8C8577;font-style:italic;font-size:11px;"
 S_FOOTER_LEFT = "font-size:12px;color:#B8AFA0;text-align:left;vertical-align:middle;"
 S_FOOTER_CENTER = "font-size:12px;text-align:center;vertical-align:middle;"
@@ -611,29 +612,39 @@ def first_image_url(post):
     return None
 
 
-def wsrv_url(img_url, width, height, fit, blur=None):
-    """Builds a wsrv.nl (open-source image proxy, wsrv.nl/mission) URL that
-    does the crop/blur as real pixels server-side - Gmail strips both
-    filter and position from inline styles, so anything done client-side
-    with CSS alone isn't reliable here."""
-    encoded = requests.utils.quote(img_url, safe="")
-    url = f"https://wsrv.nl/?url={encoded}&w={width}&h={height}&fit={fit}"
-    if blur:
-        url += f"&blur={blur}"
-    return url
+def composite_blurred_image(img_url, width=480, height=280, blur_radius=20, quality=75):
+    """Downloads the source image once and bakes a blurred, cropped
+    background with the same image, un-cropped, centered on top into one
+    flat JPEG - as actual pixels, not CSS layering, since Gmail strips
+    position, filter, and negative margins from inline styles (all three
+    were tried, in that order). Returns a base64 data URI, or None on any
+    failure so the caller can fall back to a plain image cleanly."""
+    try:
+        resp = requests.get(img_url, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+        resp.raise_for_status()
+        source = Image.open(BytesIO(resp.content)).convert("RGB")
+    except Exception as e:
+        log(f"    [warn] image composite failed for {img_url}: {e}")
+        return None
+
+    bg = ImageOps.fit(source, (width, height), method=Image.LANCZOS)
+    bg = bg.filter(ImageFilter.GaussianBlur(blur_radius))
+
+    fg = source.copy()
+    fg.thumbnail((width, height), Image.LANCZOS)
+    offset = ((width - fg.width) // 2, (height - fg.height) // 2)
+    bg.paste(fg, offset)
+
+    buf = BytesIO()
+    bg.save(buf, format="JPEG", quality=quality)
+    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/jpeg;base64,{encoded}"
 
 
 def blurred_image_html(img_url, width=480, height=280):
-    """Blurred, cropped copy as background filling the box; the same
-    image, un-cropped, layered on top - both pre-rendered by wsrv.nl at
-    the exact target size, so no CSS trick is needed to make them line
-    up or to make the background actually look blurred."""
-    bg_url = html.escape(wsrv_url(img_url, width, height, "cover", blur=15))
-    fg_url = html.escape(wsrv_url(img_url, width, height, "contain"))
-    return f'''<div style="{S_POSTIMG_BOX}">
-<img src="{bg_url}" width="{width}" height="{height}" style="{S_POSTIMG_BG}" alt="">
-<img src="{fg_url}" width="{width}" height="{height}" style="{S_POSTIMG_FG}" alt="">
-</div>'''
+    data_uri = composite_blurred_image(img_url, width, height)
+    src = data_uri or html.escape(img_url)
+    return f'<img src="{src}" width="{width}" height="{height}" style="{S_POSTIMG}" alt="">'
 
 
 def post_card_html(post, home_instance, first=False, show_image=True):
