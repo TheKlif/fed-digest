@@ -170,7 +170,8 @@
       "2026-08-30",
       "2026-08-31",
       "2026-09-07",
-      "2026-09-14"
+      "2026-09-14",
+      "2026-09-21"
     ]
   },
   "foragersasongorpoem": {
@@ -246,7 +247,8 @@
       "2026-08-25",
       "2026-09-01",
       "2026-09-08",
-      "2026-09-15"
+      "2026-09-15",
+      "2026-09-22"
     ]
   },
   "bookloverstvshows": {
@@ -272,7 +274,8 @@
       "2026-08-30",
       "2026-09-01",
       "2026-09-08",
-      "2026-09-15"
+      "2026-09-15",
+      "2026-09-22"
     ]
   },
   "mashuprocksongsandmovies": {
@@ -514,7 +517,8 @@
       "2026-08-30",
       "2026-09-06",
       "2026-09-13",
-      "2026-09-19"
+      "2026-09-19",
+      "2026-09-20"
     ]
   },
   "relaxthecacksaplace": {
@@ -530,7 +534,8 @@
       "2026-08-23",
       "2026-08-30",
       "2026-09-06",
-      "2026-09-19"
+      "2026-09-19",
+      "2026-09-20"
     ]
   },
   "kungfusat": {
@@ -1297,7 +1302,8 @@
   "cdu": {
     "display": "cdu",
     "dates": [
-      "2026-09-07"
+      "2026-09-07",
+      "2026-09-21"
     ]
   },
   "thedunwichhorror1970": {
@@ -1449,7 +1455,8 @@
   "nfl": {
     "display": "nfl",
     "dates": [
-      "2026-09-14"
+      "2026-09-14",
+      "2026-09-21"
     ]
   },
   "snootycartoons": {
@@ -1540,6 +1547,66 @@
     "display": "personalplaylist",
     "dates": [
       "2026-09-19"
+    ]
+  },
+  "tramem": {
+    "display": "tramem",
+    "dates": [
+      "2026-09-20"
+    ]
+  },
+  "frustratedworkersasong": {
+    "display": "FrustratedWorkersASong",
+    "dates": [
+      "2026-09-20"
+    ]
+  },
+  "strictly": {
+    "display": "strictly",
+    "dates": [
+      "2026-09-20"
+    ]
+  },
+  "hashtaggames": {
+    "display": "HashtagGames",
+    "dates": [
+      "2026-09-20"
+    ]
+  },
+  "berlin": {
+    "display": "berlin",
+    "dates": [
+      "2026-09-21"
+    ]
+  },
+  "furnituremovies": {
+    "display": "FurnitureMovies",
+    "dates": [
+      "2026-09-21"
+    ]
+  },
+  "merz": {
+    "display": "merz",
+    "dates": [
+      "2026-09-21"
+    ]
+  },
+  "stingofdeath1966": {
+    "display": "stingofdeath1966",
+    "dates": [
+      "2026-09-22"
+    ]
+  },
+  "spoofafictionalcharacter": {
+    "display": "SpoofAFictionalCharacter",
+    "dates": [
+      "2026-09-22"
+    ]
+  },
+  "cnn": {
+    "display": "cnn",
+    "dates": [
+      "2026-09-22"
     ]
   }
 }

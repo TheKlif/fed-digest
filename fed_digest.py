@@ -52,9 +52,6 @@ from email.mime.text import MIMEText
 from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
-import base64
-from io import BytesIO
-from PIL import Image, ImageFilter, ImageOps
 
 import requests
 from dotenv import load_dotenv
@@ -585,7 +582,7 @@ S_TIME = (
     "color:#8C8577;font-size:11px;font-style:italic;display:block;margin-bottom:8px;"
 )
 S_POSTBODY = "font-size:13px;line-height:1.4;margin:6px 0;max-width:65ch;overflow-wrap:break-word;white-space:normal;color:#F0EBE0;"
-S_POSTIMG = "display:block;width:100%;max-width:480px;height:auto;border-radius:6px;margin:6px 0;"
+S_POSTIMG = "width:100%;max-width:480px;max-height:480px;object-fit:contain;border-radius:6px;margin:6px 0;display:block;"
 S_LANG = "color:#8C8577;font-style:italic;font-size:11px;"
 S_FOOTER_LEFT = "font-size:12px;color:#B8AFA0;text-align:left;vertical-align:middle;"
 S_FOOTER_CENTER = "font-size:12px;text-align:center;vertical-align:middle;"
@@ -612,39 +609,14 @@ def first_image_url(post):
     return None
 
 
-def composite_blurred_image(img_url, width=480, height=280, blur_radius=20, quality=75):
-    """Downloads the source image once and bakes a blurred, cropped
-    background with the same image, un-cropped, centered on top into one
-    flat JPEG - as actual pixels, not CSS layering, since Gmail strips
-    position, filter, and negative margins from inline styles (all three
-    were tried, in that order). Returns a base64 data URI, or None on any
-    failure so the caller can fall back to a plain image cleanly."""
-    try:
-        resp = requests.get(img_url, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
-        resp.raise_for_status()
-        source = Image.open(BytesIO(resp.content)).convert("RGB")
-    except Exception as e:
-        log(f"    [warn] image composite failed for {img_url}: {e}")
-        return None
-
-    bg = ImageOps.fit(source, (width, height), method=Image.LANCZOS)
-    bg = bg.filter(ImageFilter.GaussianBlur(blur_radius))
-
-    fg = source.copy()
-    fg.thumbnail((width, height), Image.LANCZOS)
-    offset = ((width - fg.width) // 2, (height - fg.height) // 2)
-    bg.paste(fg, offset)
-
-    buf = BytesIO()
-    bg.save(buf, format="JPEG", quality=quality)
-    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
-    return f"data:image/jpeg;base64,{encoded}"
-
-
-def blurred_image_html(img_url, width=480, height=280):
-    data_uri = composite_blurred_image(img_url, width, height)
-    src = data_uri or html.escape(img_url)
-    return f'<img src="{src}" width="{width}" height="{height}" style="{S_POSTIMG}" alt="">'
+def sized_image_html(img_url, interact_link=None):
+    """Plain, capped-size linked image - no blur, no layering, no
+    embedding. Wrapped in a link through to the original post/article
+    when one is given."""
+    img_tag = f'<img src="{html.escape(img_url)}" style="{S_POSTIMG}" alt="">'
+    if interact_link:
+        return f'<a href="{html.escape(interact_link)}" style="display:block;">{img_tag}</a>'
+    return img_tag
 
 
 def post_card_html(post, home_instance, first=False, show_image=True):
@@ -673,14 +645,7 @@ def post_card_html(post, home_instance, first=False, show_image=True):
         interact_link = f"https://{home_instance}/authorize_interaction?uri={requests.utils.quote(post_url, safe='')}"
 
     img_url = first_image_url(post) if show_image else None
-    image_html = ""
-    if img_url:
-        img_block = blurred_image_html(img_url)
-        image_html = (
-            f'<a href="{html.escape(interact_link)}" style="display:block;">{img_block}</a>'
-            if interact_link
-            else img_block
-        )
+    image_html = sized_image_html(img_url, interact_link) if img_url else ""
 
     card_style = S_POSTCARD_FIRST if first else S_POSTCARD
     interact_cell = (
@@ -715,9 +680,7 @@ def link_card_html(link, home_instance, linkers, first=False):
         description = description[:200].rstrip() + "..."
     image_url = link.get("image")
 
-    image_html = ""
-    if image_url:
-        image_html = f'<a href="{html.escape(url)}" style="display:block;">{blurred_image_html(image_url)}</a>'
+    image_html = sized_image_html(image_url, url) if image_url else ""
 
     linkers_html = "".join(
         f'<hr style="{S_LINKER_SEPARATOR}">{post_card_html(s, home_instance, first=False, show_image=False)}'
