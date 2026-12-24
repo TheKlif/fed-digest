@@ -16,9 +16,6 @@ What it does:
      of its sampled posts is in a non-native language.
   4. Emails an HTML digest with subject prefix [FED], styled to loosely
      resemble a Mastodon timeline (avatar, name, timestamp, body, stats).
-  5. Appends a "recurring tags" section at the bottom, built from a local
-     JSON log this script maintains across runs, so topics that show up
-     over and over are visible for you to manually add to the denylist.
 
 Use counts reported are for the last FULL UTC calendar day (history[1]
 in Mastodon's trends response), not the still-accumulating current day
@@ -39,7 +36,6 @@ give this script its own.
 """
 
 import html
-import json
 import os
 import re
 import smtplib
@@ -106,9 +102,6 @@ DENYLIST = {
 
 SUBJECT_PREFIX = "[FED]"
 
-LOG_PATH = Path(__file__).parent / "fed_digest_tag_log.json"
-RECURRING_WINDOW_DAYS = 365
-RECURRING_TOP_N = 10
 
 REQUEST_TIMEOUT = 15
 ERROR_LOG_PATH = Path(__file__).parent / "fed_digest_error.log"
@@ -487,75 +480,6 @@ def format_timestamp(created_at):
 
 
 # -------------------------------
-# Tag frequency log (recurring-tags footer)
-# -------------------------------
-
-
-def load_log():
-    if LOG_PATH.exists():
-        try:
-            return json.loads(LOG_PATH.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            log(f"[warn] {LOG_PATH} unreadable, starting fresh")
-    return {}
-
-
-def save_log(log_data):
-    """Atomic write: write to a temp file, then rename over the real
-    path. Rename is atomic on Windows, so a crash mid-write can't leave
-    a truncated/corrupt JSON log."""
-    tmp_path = LOG_PATH.with_suffix(".tmp")
-    tmp_path.write_text(json.dumps(log_data, indent=2), encoding="utf-8")
-    tmp_path.replace(LOG_PATH)
-
-
-def record_tags(log_data, tag_names):
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    for name in tag_names:
-        key = name.lower()
-        log_data.setdefault(key, {"display": name, "dates": []})
-        if today not in log_data[key]["dates"]:
-            log_data[key]["dates"].append(today)
-    return log_data
-
-
-def prune_log(log_data, window_days=RECURRING_WINDOW_DAYS):
-    """Drop dates older than the retention window, and drop any tag key
-    left with no remaining dates. Without this, fed_digest_tag_log.json
-    grows forever - every one-off trending tag adds a permanent key
-    that nothing ever removes, even long after it's aged out of the
-    recurring summary."""
-    cutoff = datetime.now(timezone.utc).date()
-    pruned = {}
-    for key, entry in log_data.items():
-        recent_dates = [
-            d
-            for d in entry["dates"]
-            if (cutoff - datetime.strptime(d, "%Y-%m-%d").date()).days <= window_days
-        ]
-        if recent_dates:
-            pruned[key] = {"display": entry["display"], "dates": recent_dates}
-    return pruned
-
-
-def recurring_summary(
-    log_data, window_days=RECURRING_WINDOW_DAYS, top_n=RECURRING_TOP_N
-):
-    cutoff = datetime.now(timezone.utc).date()
-    counts = []
-    for entry in log_data.values():
-        recent = [
-            d
-            for d in entry["dates"]
-            if (cutoff - datetime.strptime(d, "%Y-%m-%d").date()).days <= window_days
-        ]
-        if recent:
-            counts.append((entry["display"], len(recent)))
-    counts.sort(key=lambda c: c[1], reverse=True)
-    return counts[:top_n]
-
-
-# -------------------------------
 # HTML email assembly - all styles INLINE (Gmail strips <head><style>
 # in some rendering contexts, which is why backgrounds/widths went
 # missing before).
@@ -587,7 +511,6 @@ S_LANG = "color:#8C8577;font-style:italic;font-size:11px;"
 S_FOOTER_LEFT = "font-size:12px;color:#B8AFA0;text-align:left;vertical-align:middle;"
 S_FOOTER_CENTER = "font-size:12px;text-align:center;vertical-align:middle;"
 S_LINK = "color:#FF8C42;text-decoration:none;"
-S_RECURRING = "background:#1A4A30;border:1px solid #2F5B3E;border-radius:8px;padding:12px 16px;margin-top:28px;font-size:13px;color:#B8AFA0;"
 S_MIXED_SEPARATOR = "border:none;border-top:2px solid #FF8C42;margin:16px 0;"
 S_AVATAR = "border-radius:50%;vertical-align:middle;"
 S_TOC = "font-size:13px;margin:6px 0 18px 0;color:#B8AFA0;"
@@ -851,7 +774,6 @@ def render_group_section(
 def build_digest_html(
     at_large_ranked,
     home_ranked,
-    recurring,
     at_large_per_instance,
     at_large_statuses,
     at_large_links,
@@ -913,16 +835,6 @@ def build_digest_html(
             "home",
         )
 
-    recurring_html = ""
-    if recurring:
-        items = "".join(
-            f"<li>#{html.escape(n)} - appeared {c}x</li>" for n, c in recurring
-        )
-        recurring_html = (
-            f'<div style="{S_RECURRING}"><strong>Recurring tags (last {RECURRING_WINDOW_DAYS} days):</strong> '
-            f"candidates for your denylist.<ul>{items}</ul></div>"
-        )
-
     doc = f"""<html><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head><body style="{S_BODY}">
 <div style="{S_H1}">Fediverse Trending Digest</div>
 <div style="{S_SUBHEAD}">{date_str} &middot; use counts are for the last full UTC day</div>
@@ -933,13 +845,9 @@ def build_digest_html(
 {home_actual_section}
 {hashtag_footer}
 {legacy_html}
-{recurring_html}
 </body></html>"""
 
-    included_names = [t["name"] for t in at_large_ranked[:TAGS_PER_GROUP]] + [
-        t["name"] for t in home_ranked[:TAGS_PER_GROUP]
-    ]
-    return doc, included_names
+    return doc
 
 
 # -------------------------------
@@ -984,7 +892,15 @@ def main():
         USER_AGENT = f"fed-digest-script/1.0 (contact: {contact})"
 
     log("=== fed_digest.py starting ===")
+    html_body = build_digest_html(**collect())
+    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    log("\n--- Sending ---")
+    send_email(f"Fediverse Trending Digest - {date_str}", html_body)
+    log("\n=== Done ===")
 
+
+def collect():
+    """Fetches and ranks every digest part. Shared with fed_feeds.py."""
     log("\n--- At-large trends ---")
     at_large_ranked, at_large_per_instance = merge_at_large(AT_LARGE_INSTANCES)
     log(f"Candidates: {', '.join(t['name'] for t in at_large_ranked) or '(none)'}")
@@ -1038,30 +954,16 @@ def main():
         f"{len(home_actual_statuses)} local-only statuses"
     )
 
-    log("\n--- Building digest ---")
-    log_data = load_log()
-    recurring = recurring_summary(log_data)
-    html_body, included_names = build_digest_html(
-        at_large_ranked,
-        home_ranked,
-        recurring,
-        at_large_per_instance,
-        at_large_statuses,
-        at_large_links,
-        home_talking_statuses,
-        home_talking_links,
-        home_actual_statuses,
-    )
-
-    log_data = record_tags(log_data, included_names)
-    log_data = prune_log(log_data)
-    save_log(log_data)
-
-    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    log("\n--- Sending ---")
-    send_email(f"Fediverse Trending Digest - {date_str}", html_body)
-
-    log("\n=== Done ===")
+    return {
+        "at_large_ranked": at_large_ranked,
+        "home_ranked": home_ranked,
+        "at_large_per_instance": at_large_per_instance,
+        "at_large_statuses": at_large_statuses,
+        "at_large_links": at_large_links,
+        "home_talking_statuses": home_talking_statuses,
+        "home_talking_links": home_talking_links,
+        "home_actual_statuses": home_actual_statuses,
+    }
 
 
 if __name__ == "__main__":
