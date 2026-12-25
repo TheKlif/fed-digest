@@ -1,8 +1,11 @@
 """Publishes the digest as six Atom feeds in docs/, one item per post or link."""
 
+import html
+import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote, urlparse
 
 import fed_digest as fd
 
@@ -52,19 +55,67 @@ def write_feed(slug, title, items, now):
     ET.ElementTree(feed).write(path, encoding="utf-8", xml_declaration=True)
 
 
-def post_item(status):
+def plain(text):
+    """Drops custom emoji shortcodes such as :v_bi: and collapses spaces."""
+    return " ".join(re.sub(r":[A-Za-z0-9_]+:", "", text or "").split())
+
+
+def post_body(status, show_image=True):
+    """Unstyled card: readers strip or mangle the email's inline styles."""
+    text = fd.clean_post_text(status.get("content", ""))
+    if len(text) > fd.BODY_CHAR_LIMIT:
+        text = text[: fd.BODY_CHAR_LIMIT].rstrip() + "..."
+    parts = [f"<p>{html.escape(p).replace(chr(10), '<br>')}</p>" for p in text.split("\n\n") if p]
+
+    image = fd.first_image_url(status) if show_image else None
+    if image:
+        parts.append(f'<p><img src="{html.escape(image)}" alt=""></p>')
+
+    stats = f"{status.get('favourites_count', 0)} favs · {status.get('reblogs_count', 0)} boosts"
+    lang = status.get("language")
+    if lang and lang not in fd.NATIVE_LANGUAGES:
+        stats += f" · lang: {html.escape(lang)}"
+    url = status.get("url") or status.get("uri") or ""
+    if url:
+        interact = f"https://{fd.HOME_INSTANCE}/authorize_interaction?uri={quote(url, safe='')}"
+        stats += f' · <a href="{html.escape(interact)}">Open &amp; interact</a>'
+    parts.append(f"<p><small>{stats}</small></p>")
+    return "".join(parts)
+
+
+def author(status):
     account = status.get("account") or {}
-    name = account.get("display_name") or account.get("username") or "unknown"
-    text = " ".join(fd.clean_post_text(status.get("content", "")).split())
+    name = plain(account.get("display_name")) or account.get("username") or "unknown"
+    return name, account.get("acct") or "unknown"
+
+
+def post_item(status):
+    name, acct = author(status)
+    text = plain(fd.clean_post_text(status.get("content", "")))
+    short = text if len(text) <= 70 else text[:70].rsplit(" ", 1)[0] + "..."
     link = status.get("url") or status.get("uri") or ""
-    title = f"{name}: {text[:80]}" if text else name
-    return fd.status_key(status), title, link, fd.post_card_html(status, fd.HOME_INSTANCE, first=True)
+    byline = f"<p><small>@{html.escape(acct)} · {fd.format_timestamp(status.get('created_at', ''))}</small></p>"
+    title = f"{name}: {short}" if short else name
+    return fd.status_key(status), title, link, byline + post_body(status)
 
 
 def link_item(link):
     url = link.get("url", "")
-    body = fd.link_card_html(link, fd.HOME_INSTANCE, link.get("linkers", []), first=True)
-    return url, link.get("title") or url, url, body
+    provider = link.get("provider_name") or urlparse(url).netloc
+    description = fd.clean_post_text(link.get("description") or "")
+    if len(description) > 200:
+        description = description[:200].rstrip() + "..."
+    parts = [f"<p><small>{html.escape(provider)}</small></p>"]
+    if link.get("image"):
+        parts.append(f'<p><img src="{html.escape(link["image"])}" alt=""></p>')
+    parts.append(f"<p>{html.escape(description)}</p>")
+    for status in link.get("linkers", []):
+        name, acct = author(status)
+        parts.append(
+            f"<blockquote><p><strong>{html.escape(name)}</strong> @{html.escape(acct)}</p>"
+            f"{post_body(status, show_image=False)}</blockquote>"
+        )
+    return url, link.get("title") or url, url, "".join(parts)
 
 
 def main():
